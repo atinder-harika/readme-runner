@@ -54,13 +54,13 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 | `POST /runs` `{repoUrl}` | `202` with the run id. `400` for a bad URL or oversized repo, `429` over the rate limit |
 | `GET /runs/{id}` | Status, steps, findings. `404` if unknown |
 | `GET /runs/{id}/logs` | Log stream (SSE). `404` if unknown |
-| `GET /{owner}/{repo}` | The page for that repo. Open: does opening it start a run? |
+| `GET /{owner}/{repo}` | The page for that repo. Opening it never starts a run; a click does (`POST /runs`). Open: what is prepared in advance? |
 | `POST /internal/jobs/claim` | Worker takes the next job, with `SKIP LOCKED`. `204` if none |
 | `POST /internal/runs/{id}/heartbeat` | Extends the lease. `409` if the worker no longer owns the run |
 | `POST /internal/runs/{id}/logs` | Worker sends log lines |
 | `POST /internal/runs/{id}/complete` | Worker sends the result. `409` if it no longer owns the run |
 
-Internal paths need the worker token. Log text is shown as plain text only, never as HTML.
+`/runs/...` and `/internal/...` win over `/{owner}/{repo}`, so GitHub users named `runs` or `internal` can't be checked. Run ids are random, not counting numbers. Internal paths need the worker token. Log text is shown as plain text only, never as HTML.
 
 ## Sandbox limits
 1 CPU, 1 GB memory, 512 processes, 10 minutes, 5 GB disk. Non-root, read-only root, all capabilities dropped. Network only during clone and install, through an allowlist (GitHub and package registries). None while the project runs. No access to the instance metadata service.
