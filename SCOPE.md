@@ -54,7 +54,7 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 | `POST /runs` `{repoUrl}` | `202` with the run id. `400` for a bad URL or oversized repo, `429` over the rate limit |
 | `GET /runs/{id}` | Status, steps, findings. `404` if unknown |
 | `GET /runs/{id}/logs` | Log stream (SSE). `404` if unknown |
-| `GET /{owner}/{repo}` | The page for that repo. Opening it never starts a run; a click does (`POST /runs`). Open: what is prepared in advance? |
+| `GET /{owner}/{repo}` | The page for that repo. Opening it never starts a run; a click does (`POST /runs`). Opening fetches repo stats and asks Gemini for a plan in advance. The plan is cached per repo and commit, and capped per visitor per day. Nothing runs until the click. |
 | `POST /internal/jobs/claim` | Worker takes the next job, with `SKIP LOCKED`. `204` if none |
 | `POST /internal/runs/{id}/heartbeat` | Extends the lease. `409` if the worker no longer owns the run |
 | `POST /internal/runs/{id}/logs` | Worker sends log lines |
