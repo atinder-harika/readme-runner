@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/readmerunner
+    username: readmerunner
+    password: readmerunner
+  jpa:
+    hibernate:
+      ddl-auto: validate

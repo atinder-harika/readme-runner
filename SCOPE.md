@@ -15,6 +15,9 @@ A non-technical person pastes a public GitHub URL into a web page and learns whe
 7. A check decides the result: tests pass or the app answers on its port.
 8. The user sees a plain verdict and the setup steps that worked.
 
+## The page
+Looks like a terminal window: a banner with the logo when logs start, then colored log lines. Colors come from the terminal color codes, applied only after all text is escaped.
+
 ## Stack
 | Choice | Why | Not chosen |
 |---|---|---|
