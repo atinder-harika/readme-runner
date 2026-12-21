@@ -25,6 +25,7 @@ A non-technical person pastes a public GitHub URL into a web page and learns whe
 | Docker with gVisor | Hostile code needs more than plain Docker | Firecracker: needs KVM |
 | Server-sent events | Logs flow one way, and the browser reconnects by itself | WebSockets: later, when users can type into a sandbox |
 | One Spring Boot codebase, API and worker as two profiles | One build, two deployables | Two repos |
+| JPA entities, Thymeleaf for the one page | Entities are the Spring standard, and Thymeleaf escapes text by default | Plain SQL (JDBC); a JavaScript framework |
 | Worker talks to the API with a token | A compromised worker host gets no database login | Direct database access: less code |
 | `githubcheck.atinder.dev/owner/repo` | Swap the host in a GitHub URL; no `//` in the path | A full URL pasted after the site address |
 
