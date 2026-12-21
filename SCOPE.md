@@ -21,11 +21,12 @@ A non-technical person pastes a public GitHub URL into a web page and learns whe
 | Java 25, Spring Boot 4 | Newest long-term Java release | Java 21: more widely deployed today |
 | Hosted on AWS (EC2 + RDS, us-east-2) | Testable from a browser, real cloud operations | Local install: needs Docker and gVisor on the user's PC |
 | One web page | No install for a non-technical user | CLI, frontend framework |
-| PostgreSQL as the queue | One system, `SKIP LOCKED` is enough | Kafka for jobs (Kafka is for run events, Tuesday) |
+| PostgreSQL as the queue | One system, `SKIP LOCKED`, leases and a retry count are simple here | Kafka for jobs: no per-job lease, and a slow job blocks its partition. Kafka carries run events on Tuesday |
 | Docker with gVisor | Hostile code needs more than plain Docker | Firecracker: needs KVM |
-| Server-sent events | Logs flow one way | WebSockets |
-| One Spring Boot app, worker behind a profile | One build, still deployable apart | Two projects |
-| Worker talks to PostgreSQL with a limited role | Less code | Internal API with a token: safer if the worker host is compromised |
+| Server-sent events | Logs flow one way, and the browser reconnects by itself | WebSockets: later, when users can type into a sandbox |
+| One Spring Boot codebase, API and worker as two profiles | One build, two deployables | Two repos |
+| Worker talks to the API with a token | A compromised worker host gets no database login | Direct database access: less code |
+| `githubcheck.atinder.dev/owner/repo` | Swap the host in a GitHub URL; no `//` in the path | A full URL pasted after the site address |
 
 ## Tables
 | Table | Columns |
@@ -53,6 +54,13 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 | `POST /runs` `{repoUrl}` | `202` with the run id. `400` for a bad URL or oversized repo, `429` over the rate limit |
 | `GET /runs/{id}` | Status, steps, findings. `404` if unknown |
 | `GET /runs/{id}/logs` | Log stream (SSE). `404` if unknown |
+| `GET /{owner}/{repo}` | The page for that repo. Open: does opening it start a run? |
+| `POST /internal/jobs/claim` | Worker takes the next job, with `SKIP LOCKED`. `204` if none |
+| `POST /internal/runs/{id}/heartbeat` | Extends the lease. `409` if the worker no longer owns the run |
+| `POST /internal/runs/{id}/logs` | Worker sends log lines |
+| `POST /internal/runs/{id}/complete` | Worker sends the result. `409` if it no longer owns the run |
+
+Internal paths need the worker token. Log text is shown as plain text only, never as HTML.
 
 ## Sandbox limits
 1 CPU, 1 GB memory, 512 processes, 10 minutes, 5 GB disk. Non-root, read-only root, all capabilities dropped. Network only during clone and install, through an allowlist (GitHub and package registries). None while the project runs. No access to the instance metadata service.
