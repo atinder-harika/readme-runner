@@ -35,7 +35,7 @@ Looks like a terminal window: a banner with the logo when logs start, then color
 ## Tables
 | Table | Columns |
 |---|---|
-| `runs` | `id`, `repo_url`, `status`, `failure_reason`, `attempt`, `worker_id`, `lease_until`, `created_at`, `started_at`, `finished_at` |
+| `runs` | `id`, `repo_url`, `commit_sha`, `status`, `failure_reason`, `attempt`, `worker_id`, `lease_until`, `created_at`, `started_at`, `finished_at` |
 | `run_steps` | `id`, `run_id`, `position`, `command`, `status`, `exit_code`, `started_at`, `finished_at` |
 | `run_logs` | `id`, `run_id`, `content`, `created_at` |
 | `findings` | `id`, `run_id`, `tool`, `severity`, `description` |
@@ -83,4 +83,4 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 Local installer and CLI, using the running app from the browser, API key prompts, private repos, multi-service projects, cancel, AI repair loop.
 
 ## If behind
-Drop in this order: the AI step (run the README's shell blocks), public access (record a demo), scanning. Tests and sandbox limits stay. Without GitHub login and rate limits, the service is not public.
+Nothing is cut right now. If that changes, Atinder picks what goes. Tests and sandbox limits always stay. Without GitHub login and rate limits, the service is not public.
