@@ -2,6 +2,8 @@
 
 Paste a public GitHub repo and watch it download, install and run in a sandbox, live. At the end you get a plain answer: it runs, or the step that failed and why.
 
+[![CI](https://github.com/atinder-harika/readme-runner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/atinder-harika/readme-runner/actions/workflows/ci.yml)
+
 [![Watch the demo video: README Runner](docs/demo.jpg)](https://youtu.be/CmgtXge6deo)
 
 **[Watch the 2 minute demo](https://youtu.be/CmgtXge6deo)**
@@ -31,6 +33,12 @@ flowchart LR
 3. The repo is downloaded, scanned, installed and started. Each stage gets a new gVisor container with limits on memory, processes, disk and time.
 4. Gemini suggests commands from the README. Only known, simple commands are accepted. If they fail, the usual steps for the language are tried.
 5. Every log line goes to your browser as it happens. Every status change goes through Kafka into a history.
+
+## Engineering decisions
+
+- **PostgreSQL is the queue, not Kafka.** A run takes minutes and needs its own time limit. If a worker dies, its run goes back in the queue. In a test, 10 workers were killed mid-run and all 40 runs still finished exactly once.
+- **gVisor around strangers' code.** Plain Docker shares the machine's kernel. The sandbox also has no internet while the repo runs, and 9 attack tests check that it holds.
+- **Kafka only carries the history.** The status and its event are saved in one transaction, so a crash can't lose an event.
 
 The reasons and trade-offs behind each part are in [NOTES.md](NOTES.md).
 
@@ -72,3 +80,7 @@ One command puts it live and one takes it down. See [infra/terraform](infra/terr
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Work starts from an assigned issue, and every PR needs a demo video.
+
+## Credits
+
+Built by Atinder Harika. Much of the code was written with Claude and reviewed by Atinder. Licensed under [MIT](LICENSE).
