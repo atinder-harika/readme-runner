@@ -1,0 +1,8 @@
+namespace: readme-runner
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - kafka.yaml
+  - site.yaml
+  - worker.yaml
+  - network.yaml

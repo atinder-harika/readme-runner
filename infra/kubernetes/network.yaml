@@ -1,0 +1,11 @@
+# Only the site may reach the database and Kafka. A worker that gets taken over still can't.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-the-site
+spec:
+  podSelector:
+    matchExpressions: [{key: app, operator: In, values: [postgres, kafka]}]
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: site}}}]

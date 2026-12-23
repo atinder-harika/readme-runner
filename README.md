@@ -53,6 +53,14 @@ You need Java 25, Maven and Docker.
 
 The worker downloads its container images the first time it starts, so give it a few minutes.
 
+### In Kubernetes
+
+You also need [kind](https://kind.sigs.k8s.io) and kubectl. This uses the same `.env`:
+
+1. Start a local cluster with everything in it: `sh infra/kubernetes/up.sh`
+2. Open the site: `kubectl --context kind-readme-runner -n readme-runner port-forward service/site 8090:8080`, then http://localhost:8090
+3. Delete it again: `kind delete cluster --name readme-runner`
+
 ## Limitations
 
 Planned for the first version:

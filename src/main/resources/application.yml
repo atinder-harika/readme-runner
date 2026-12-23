@@ -25,6 +25,10 @@ spring:
       pool:
         # With one thread, a slow Kafka would also delay the reaper.
         size: 4
+  # Waits about a minute for a database that is still starting.
+  flyway:
+    connect-retries: 20
+    connect-retries-interval: 3s
   jpa:
     # Otherwise every open log stream would keep a database connection.
     open-in-view: false
@@ -38,6 +42,19 @@ spring:
 # Sends run events to Kafka and stores the history. When off, events wait in the outbox.
 events:
   enabled: ${EVENTS_ENABLED:true}
+
+# /actuator/health is for Kubernetes. Nothing else is open.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 site:
   url: ${SITE_URL:http://localhost:8080}

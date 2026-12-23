@@ -1,0 +1,3 @@
+# Only the jar goes in, so .env can never end up in an image.
+*
+!target/readme-runner-*.jar

@@ -49,6 +49,13 @@ One entry per feature: why it exists, how it works, and what it costs.
 - **When things break:** if Kafka is down, runs carry on and events wait in the outbox. If the history can't be stored, the listener retries until it can. A message that can't be read moves to `run-events-unreadable`.
 - **Trade-off:** for one reader, writing the history straight from the trigger would be simpler. Kafka pays off with a second reader. It has one server and one copy of each message, and the trigger is easy to miss when reading only the Java code.
 
+## Kubernetes
+- **Why:** it restarts what crashes, and one command adds a worker. `infra/kubernetes/up.sh` starts everything in a local cluster (kind), and CI does the same and runs a real repo.
+- **How:** the site and the worker are Deployments, PostgreSQL and Kafka are StatefulSets because they need their disk back. Each worker pod has its own sandbox host as a sidecar. A network policy lets only the site reach the database and Kafka.
+- **Liveness and readiness:** if liveness fails, Kubernetes restarts the site. If readiness fails, it only stops sending visitors. A stopped database should not restart the site, so neither checks it.
+- **Trade-off:** the sandbox host is a privileged container, so a break-out of gVisor would reach the whole machine. In production, workers belong on their own machines. A new worker downloads its images again, which takes minutes. The network policy does nothing on Docker Desktop, whose Linux kernel lacks a needed part, so only CI proves it. The worker never has the database password either way.
+- **Found on the way:** the sandbox's proxy was killed again and again. Kubernetes allows a billion open files and squid reserves memory for each, about 5 GB. The sandbox host now sets its own limit.
+
 ## AWS with Terraform
 - **Why:** the whole setup is readable, repeatable and gone with one command.
 - **How:** free parts always exist. Servers, public IPs and the database only exist with `run_servers=true`. A test plans against a pretend AWS in CI and fails if anything paid is created by default.
