@@ -1,5 +1,6 @@
 package dev.atinder.readmerunner.worker;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,7 +18,7 @@ import dev.atinder.readmerunner.sandbox.RunExecutor.RunResult;
 @Profile("worker")
 class ApiClient {
 
-    record Job(UUID id, String repoUrl, int attempt) {
+    record Job(UUID id, String repoUrl, String commitSha, int attempt) {
     }
 
     private final RestClient api;
@@ -40,6 +41,12 @@ class ApiClient {
     void heartbeat(Job job) {
         api.post().uri("/internal/runs/{id}/heartbeat", job.id())
                 .body(Map.of("workerId", workerId, "attempt", job.attempt())).retrieve().toBodilessEntity();
+    }
+
+    void sendLogs(Job job, List<LogShipper.Line> lines) {
+        api.post().uri("/internal/runs/{id}/logs", job.id())
+                .body(Map.of("workerId", workerId, "attempt", job.attempt(), "lines", lines))
+                .retrieve().toBodilessEntity();
     }
 
     void complete(Job job, RunResult result) {

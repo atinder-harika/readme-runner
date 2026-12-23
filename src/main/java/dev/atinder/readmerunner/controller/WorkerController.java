@@ -1,11 +1,13 @@
 package dev.atinder.readmerunner.controller;
 
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -19,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import dev.atinder.readmerunner.entity.RunStatus;
+import dev.atinder.readmerunner.repository.LogRepository;
+import dev.atinder.readmerunner.repository.LogRepository.NewLine;
 import dev.atinder.readmerunner.repository.RunRepository;
 
 /** What workers call. WorkerTokenInterceptor checks the token first. */
@@ -30,10 +34,17 @@ public class WorkerController {
     record ClaimRequest(@NotBlank String workerId) {
     }
 
-    record ClaimResponse(UUID id, String repoUrl, int attempt) {
+    record ClaimResponse(UUID id, String repoUrl, String commitSha, int attempt) {
     }
 
     record HeartbeatRequest(@NotBlank String workerId, @NotNull Integer attempt) {
+    }
+
+    record LogLine(@NotNull Integer seq, @NotBlank String stage, @NotNull @Size(max = 2_000) String text) {
+    }
+
+    record LogsRequest(@NotBlank String workerId, @NotNull Integer attempt,
+            @NotNull @Size(max = 500) List<@Valid LogLine> lines) {
     }
 
     record CompleteRequest(@NotBlank String workerId, @NotNull Integer attempt, @NotNull Boolean succeeded,
@@ -46,15 +57,17 @@ public class WorkerController {
     }
 
     private final RunRepository runs;
+    private final LogRepository logs;
 
-    public WorkerController(RunRepository runs) {
+    public WorkerController(RunRepository runs, LogRepository logs) {
         this.runs = runs;
+        this.logs = logs;
     }
 
     @PostMapping("/jobs/claim")
     ResponseEntity<ClaimResponse> claim(@Valid @RequestBody ClaimRequest request) {
         return runs.claim(request.workerId())
-                .map(run -> ResponseEntity.ok(new ClaimResponse(run.getId(), run.getRepoUrl(), run.getAttempt())))
+                .map(run -> ResponseEntity.ok(new ClaimResponse(run.getId(), run.getRepoUrl(), run.getCommitSha(), run.getAttempt())))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
@@ -62,6 +75,14 @@ public class WorkerController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void heartbeat(@PathVariable UUID id, @Valid @RequestBody HeartbeatRequest request) {
         requireOwned(runs.heartbeat(id, request.workerId(), request.attempt()));
+    }
+
+    @PostMapping("/runs/{id}/logs")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logs(@PathVariable UUID id, @Valid @RequestBody LogsRequest request) {
+        List<NewLine> lines = request.lines().stream()
+                .map(line -> new NewLine(line.seq(), line.stage(), line.text())).toList();
+        requireOwned(logs.add(id, request.workerId(), request.attempt(), lines) ? 1 : 0);
     }
 
     @PostMapping("/runs/{id}/complete")

@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * One run's sandbox. Each stage is a new gVisor container; only the /workspace volume carries over.
@@ -47,7 +49,7 @@ public class Sandbox implements AutoCloseable {
 
     // curl accepts any HTTP response, even a 404: many APIs have nothing at "/".
     private static final String ANSWERS = "for p in 3000 8080 8000 5000 5173 4200 4000 8888 80;"
-            + " do curl -s -o /dev/null -m 2 http://localhost:$p && exit 0; done; exit 1";
+            + " do curl -s -o /dev/null -m 2 http://localhost:$p && echo $p && exit 0; done; exit 1";
 
     private final Docker docker;
     private final String name;
@@ -71,10 +73,10 @@ public class Sandbox implements AutoCloseable {
 
     /** Runs a shell script in a new container, until it exits, answers on a port, or time runs out. */
     StageResult stage(String image, Network network, boolean waitForAnswer, String folder, Map<String, String> env,
-            String script) {
+            String script, Consumer<String> onLine) {
         Process process = docker.start(command(image, network, folder, env, script));
         StringBuilder output = new StringBuilder();
-        Thread reader = Thread.ofVirtual().start(() -> keepTail(process, output));
+        Thread reader = Thread.ofVirtual().start(() -> read(process, output, onLine));
         try {
             End end = null;
             while (end == null) {
@@ -84,8 +86,12 @@ public class Sandbox implements AutoCloseable {
                     end = End.CANCELLED;
                 } else if (System.nanoTime() > deadline) {
                     end = End.OUT_OF_TIME;
-                } else if (waitForAnswer && docker.succeeds(30, "exec", name, "sh", "-c", ANSWERS)) {
-                    end = End.ANSWERED;
+                } else if (waitForAnswer) {
+                    Optional<String> port = docker.output(30, "exec", name, "sh", "-c", ANSWERS);
+                    if (port.isPresent()) {
+                        end = End.ANSWERED;
+                        onLine.accept("The app answered on port " + port.get().strip() + ".");
+                    }
                 }
             }
             if (end != End.EXITED) {
@@ -117,12 +123,14 @@ public class Sandbox implements AutoCloseable {
                 "--log-driver", "none",
                 // nocopy, or Docker gives an empty volume back to root.
                 "--volume", name + ":/workspace:nocopy", "--workdir", folder,
-                "--env", "HOME=/workspace/home", "--env", "PORT=3000"));
+                "--env", "HOME=/workspace/home", "--env", "PORT=3000",
+                // Without a terminal, most tools leave out their colours.
+                "--env", "FORCE_COLOR=1", "--env", "CLICOLOR_FORCE=1"));
         // Java ignores HOME and HTTPS_PROXY, so it needs its own settings.
         String java = "-Duser.home=/workspace/home";
         if (network == Network.INSTALL) {
             args.addAll(List.of("--env", "HTTPS_PROXY=" + PROXY, "--env", "https_proxy=" + PROXY,
-                    "--env", "MAVEN_ARGS=-Daether.connector.http.useSystemProperties=true"));
+                    "--env", "MAVEN_ARGS=-Daether.connector.http.useSystemProperties=true -Dstyle.color=always"));
             java += " -Dhttps.proxyHost=172.30.0.2 -Dhttps.proxyPort=3128";
         }
         args.addAll(List.of("--env", "JAVA_TOOL_OPTIONS=" + java));
@@ -146,8 +154,9 @@ public class Sandbox implements AutoCloseable {
         process.destroyForcibly();
     }
 
-    /** Reads everything so the program never blocks, but remembers only the end. */
-    private static void keepTail(Process process, StringBuilder output) {
+    /** Reads everything so the program never blocks, passes on the first lines, and remembers the end. */
+    private static void read(Process process, StringBuilder output, Consumer<String> onLine) {
+        LineSplitter lines = new LineSplitter(onLine);
         char[] buffer = new char[4_096];
         try (Reader in = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
             int read;
@@ -158,10 +167,12 @@ public class Sandbox implements AutoCloseable {
                         output.delete(0, output.length() - OUTPUT_LIMIT);
                     }
                 }
+                lines.add(buffer, read);
             }
         } catch (IOException e) {
             // The container was stopped, so the output ends here.
         }
+        lines.finish();
     }
 
     @Override

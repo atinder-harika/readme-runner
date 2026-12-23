@@ -2,10 +2,12 @@ package dev.atinder.readmerunner.sandbox;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -60,26 +62,33 @@ public class Docker {
     }
 
     boolean succeeds(int timeoutSeconds, String... args) {
+        return output(timeoutSeconds, args).isPresent();
+    }
+
+    /** Returns what the command printed, or empty if it failed or took too long. */
+    Optional<String> output(int timeoutSeconds, String... args) {
         Process process = start(List.of(args));
-        Thread.ofVirtual().start(() -> discard(process.getInputStream()));
+        CompletableFuture<String> printed = new CompletableFuture<>();
+        Thread.ofVirtual().start(() -> printed.complete(readAll(process.getInputStream())));
         try {
             if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                return false;
+                return Optional.empty();
             }
-            return process.exitValue() == 0;
+            return process.exitValue() == 0 ? Optional.of(printed.join()) : Optional.empty();
         } catch (InterruptedException e) {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
-            return false;
+            return Optional.empty();
         }
     }
 
-    private static void discard(InputStream in) {
+    private static String readAll(InputStream in) {
         try (in) {
-            in.transferTo(OutputStream.nullOutputStream());
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             // The process was killed, so there is nothing left to read.
+            return "";
         }
     }
 }

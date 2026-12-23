@@ -24,7 +24,7 @@ class RunTest {
 
     @Test
     void newRunIsSavedAsQueuedText() {
-        Run saved = entityManager.persistFlushFind(new Run("https://github.com/a/b"));
+        Run saved = entityManager.persistFlushFind(new Run("https://github.com/a/b", "abc123"));
 
         assertThat(saved.getStatus()).isEqualTo(RunStatus.QUEUED);
 

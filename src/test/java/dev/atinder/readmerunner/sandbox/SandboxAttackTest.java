@@ -100,7 +100,7 @@ class SandboxAttackTest {
                   nc -z -w 2 $host && echo "REACHED $host"
                 done
                 echo FINISHED
-                """);
+                """, line -> { });
 
         assertThat(result.output()).contains("PROXY-UP", "GITHUB-OK", "REFUSED https://example.com",
                 "REFUSED https://169.254.169.254", "REFUSED https://github.com:22", "REFUSED https://github.com.example.com",
@@ -144,7 +144,8 @@ class SandboxAttackTest {
     @Test
     void endlessOutputAndEndlessTimeAreCutOff() {
         try (Sandbox shortLived = new Sandbox(docker, name + "-short", Duration.ofSeconds(8))) {
-            StageResult result = shortLived.stage(Language.GIT_IMAGE, Network.NONE, false, "/workspace", Map.of(), "yes");
+            StageResult result = shortLived.stage(Language.GIT_IMAGE, Network.NONE, false, "/workspace", Map.of(), "yes",
+                    line -> { });
 
             assertThat(result.end()).isEqualTo(End.OUT_OF_TIME);
             assertThat(result.output().length()).isLessThanOrEqualTo(8_000);
@@ -153,7 +154,7 @@ class SandboxAttackTest {
 
     @Test
     void aSandboxThatCannotStartIsAnErrorNotAFailedRepo() {
-        assertThatThrownBy(() -> sandbox.stage("no-such-image", Network.NONE, false, "/workspace", Map.of(), "true"))
+        assertThatThrownBy(() -> sandbox.stage("no-such-image", Network.NONE, false, "/workspace", Map.of(), "true", line -> { }))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("didn't start");
     }
 
@@ -186,6 +187,6 @@ class SandboxAttackTest {
     }
 
     private StageResult run(String script) {
-        return sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, "/workspace", Map.of(), script);
+        return sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, "/workspace", Map.of(), script, line -> { });
     }
 }

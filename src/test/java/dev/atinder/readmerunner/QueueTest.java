@@ -1,6 +1,7 @@
 package dev.atinder.readmerunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,6 +33,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import dev.atinder.readmerunner.entity.Run;
 import dev.atinder.readmerunner.repository.RunRepository;
+import dev.atinder.readmerunner.sandbox.Language;
+import dev.atinder.readmerunner.service.GitHubClient;
+import dev.atinder.readmerunner.service.GitHubClient.Repo;
 import dev.atinder.readmerunner.service.Reaper;
 
 @SpringBootTest(properties = "worker.token=test-token")
@@ -42,6 +47,8 @@ class QueueTest {
     @ServiceConnection
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18");
 
+    @MockitoBean
+    GitHubClient github;
     @Autowired
     RunRepository runs;
     @Autowired
@@ -207,6 +214,8 @@ class QueueTest {
 
     @Test
     void aRunGoesFromStartToFailedOverHttp() {
+        when(github.find("a", "b")).thenReturn(
+                new Repo("a/b", null, 0, 1, "abc123", Language.NODE, List.of("package.json")));
         assertThat(mvc.post().uri("/runs").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"repoUrl\":\"https://github.com/a/b.git\"}")).hasStatus(202);
         UUID id = jdbc.queryForObject("SELECT id FROM runs", UUID.class);
@@ -248,7 +257,7 @@ class QueueTest {
     }
 
     private UUID newRun() {
-        return runs.save(new Run("https://github.com/a/b")).getId();
+        return runs.save(new Run("https://github.com/a/b", "abc123")).getId();
     }
 
     private void expireLease(UUID id) {

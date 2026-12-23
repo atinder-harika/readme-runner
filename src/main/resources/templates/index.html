@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#04150f">
+  <title th:text="${repo} ? 'Does ' + ${repo} + ' run?' : 'README Runner'">README Runner</title>
+  <meta name="description" content="Paste a GitHub repo and watch it download, install and run, live, on our machine.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="README Runner">
+  <meta property="og:title" th:content="${repo} ? 'Does ' + ${repo} + ' run?' : 'README Runner'">
+  <meta property="og:description" content="Watch a GitHub repo download, install and run, live. No coding needed.">
+  <meta property="og:url" th:content="${siteUrl} + '/' + ${repo ?: ''}">
+  <meta property="og:image" th:content="${siteUrl} + '/assets/page/preview.png'">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/assets/page/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/doto-900-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/page/app.css">
+  <script src="/assets/page/app.js" type="module"></script>
+</head>
+<body th:attr="data-repo=${repo}" th:classappend="${repo} ? 'on-repo' : 'on-home'">
+<canvas id="field" aria-hidden="true"></canvas>
+
+<header class="bar">
+  <a class="mark" href="/">README RUNNER</a>
+  <p class="who">guest@sandbox</p>
+</header>
+
+<main th:if="${repo == null}" class="home">
+  <h1>Run any<br>GitHub repo.</h1>
+  <p class="lead">Paste a link. Our machine downloads the code, installs it and tries to start it, while you watch every line. You never touch a terminal, but you'll look like you do.</p>
+
+  <form id="open" class="prompt" novalidate>
+    <label for="url">GitHub link</label>
+    <div class="line">
+      <span aria-hidden="true">$ run</span>
+      <input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"
+             placeholder="github.com/owner/repo" aria-describedby="url-error" autofocus>
+      <button>Open</button>
+    </div>
+    <p id="url-error" class="error" role="alert"></p>
+  </form>
+
+  <nav class="examples" aria-label="Repos to try">
+    <p>Nothing to paste? Try one of these.</p>
+    <ul>
+      <li><a href="/render-examples/express-hello-world">render-examples/express-hello-world</a> <span>Node</span></li>
+      <li><a href="/render-examples/fastapi">render-examples/fastapi</a> <span>Python</span></li>
+      <li><a href="/spring-projects/spring-petclinic">spring-projects/spring-petclinic</a> <span>Java</span></li>
+    </ul>
+  </nav>
+</main>
+
+<main th:unless="${repo == null}" class="repo">
+  <section class="target">
+    <h1><span class="owner" th:text="${#strings.substringBefore(repo, '/')} + '/'"></span><span class="name" th:text="${#strings.substringAfter(repo, '/')}"></span></h1>
+    <p id="about" class="lead">Looking it up on GitHub…</p>
+    <dl id="facts" class="facts" hidden></dl>
+  </section>
+
+  <ol id="stages" class="stages" aria-label="Progress">
+    <li data-stage="clone"><b>Download</b><time></time></li>
+    <li data-stage="scan"><b>Scan</b><time></time></li>
+    <li data-stage="install"><b>Install</b><time></time></li>
+    <li data-stage="run"><b>Run</b><time></time></li>
+  </ol>
+  <p id="announce" class="hidden" role="status"></p>
+
+  <section id="verdict" class="verdict" hidden tabindex="-1">
+    <h2></h2>
+    <p class="reason"></p>
+    <div class="steps" hidden>
+      <h3>Do it on your own computer</h3>
+      <pre tabindex="0"></pre>
+      <button type="button" id="copy">Copy commands</button>
+    </div>
+    <p class="again"><button type="button" id="rerun">Run it again</button> <a href="/">Try another repo</a></p>
+  </section>
+
+  <div class="desk">
+    <section class="screen" aria-label="Live output">
+      <div id="ready" class="ready">
+        <button type="button" id="start">Run this repo</button>
+        <p>It runs on our machine, locked in a sandbox. Nothing touches your computer.</p>
+        <p id="start-error" class="error" role="alert"></p>
+      </div>
+      <div id="log" class="log" role="log" aria-live="off" tabindex="0" hidden></div>
+      <button type="button" id="follow" hidden>Jump to latest</button>
+    </section>
+    <section id="typer" class="typer" aria-label="Pretend to type" hidden>
+      <h2>Mash your keyboard</h2>
+      <p id="typer-hint">Every key types this repo's real code. On a phone, tap here.</p>
+      <pre id="code"></pre>
+    </section>
+  </div>
+</main>
+
+<noscript><p class="noscript">This page needs JavaScript to show the live output.</p></noscript>
+</body>
+</html>

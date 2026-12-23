@@ -4,8 +4,22 @@ spring:
     username: readmerunner
     password: readmerunner
   jpa:
+    # Otherwise every open log stream would keep a database connection.
+    open-in-view: false
+  # Sends our own error messages to the page, and hides the text of unexpected errors.
+  mvc:
+    problemdetails:
+      enabled: true
     hibernate:
       ddl-auto: validate
+
+site:
+  url: ${SITE_URL:http://localhost:8080}
+
+# A token is optional. It raises GitHub's limit from 60 to 5,000 calls an hour.
+github:
+  api-url: https://api.github.com
+  token: ${GITHUB_TOKEN:}
 
 # No default on purpose: the app refuses to start without a token.
 worker:

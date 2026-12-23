@@ -38,8 +38,9 @@ public class Run {
         // JPA needs a no-argument constructor to build objects from rows.
     }
 
-    public Run(String repoUrl) {
+    public Run(String repoUrl, String commitSha) {
         this.repoUrl = repoUrl;
+        this.commitSha = commitSha;
     }
 
     public UUID getId() {
@@ -48,6 +49,10 @@ public class Run {
 
     public String getRepoUrl() {
         return repoUrl;
+    }
+
+    public String getCommitSha() {
+        return commitSha;
     }
 
     public String getFailureReason() {

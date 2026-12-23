@@ -6,34 +6,34 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Order matters: the first match wins, the same way Railway's Railpack does it. */
-enum Language {
+public enum Language {
 
     JAVA("Java", "maven:3.9-eclipse-temurin-25", List.of("pom.xml", "gradlew"), """
             set -e
-            if [ -f pom.xml ]; then mvn -B -ntp -DskipTests package
-            else sh ./gradlew --no-daemon build -x test
+            if [ -f pom.xml ]; then show mvn -B -ntp -DskipTests package
+            else show sh ./gradlew --no-daemon build -x test
             fi
             """, """
             jar=$(ls target/*.jar build/libs/*.jar 2>/dev/null | grep -vE '(sources|javadoc|tests|plain)[.]jar$' | head -n 1)
             [ -n "$jar" ] || { echo "The build made no jar file to run"; exit 1; }
-            exec java -jar "$jar"
+            start java -jar "$jar"
             """),
 
     PYTHON("Python", "python:3.13", List.of("requirements.txt", "pyproject.toml"), """
             set -e
-            python -m venv .venv
-            if [ -f requirements.txt ]; then .venv/bin/pip install -r requirements.txt
-            else .venv/bin/pip install .
+            show python -m venv .venv
+            if [ -f requirements.txt ]; then show .venv/bin/pip install -r requirements.txt
+            else show .venv/bin/pip install .
             fi
             """, """
             export PYTHONUNBUFFERED=1
-            [ -f manage.py ] && exec .venv/bin/python manage.py runserver 8000
+            [ -f manage.py ] && start .venv/bin/python manage.py runserver 8000
             for f in main app server run; do
               [ -f $f.py ] || continue
               # FastAPI and Flask files often only define the app, and need a server to start it.
-              grep -q 'FastAPI(' $f.py && [ -x .venv/bin/uvicorn ] && exec .venv/bin/uvicorn $f:app
-              grep -q 'Flask(' $f.py && [ -x .venv/bin/flask ] && exec .venv/bin/flask --app $f run
-              exec .venv/bin/python $f.py
+              grep -q 'FastAPI(' $f.py && [ -x .venv/bin/uvicorn ] && start .venv/bin/uvicorn $f:app
+              grep -q 'Flask(' $f.py && [ -x .venv/bin/flask ] && start .venv/bin/flask --app $f run
+              start .venv/bin/python $f.py
             done
             echo "Found no main.py, app.py, server.py, run.py or manage.py to start"
             exit 1
@@ -41,12 +41,18 @@ enum Language {
 
     NODE("Node", "node:24", List.of("package.json"), """
             set -e
-            if [ -f package-lock.json ]; then npm ci; else npm install; fi
-            npm run build --if-present
+            if [ -f package-lock.json ]; then show npm ci; else show npm install; fi
+            show npm run build --if-present
             """, """
-            if node -e 'process.exit(require("./package.json").scripts?.start ? 0 : 1)'; then exec npm start; fi
-            exec node .
+            if node -e 'process.exit(require("./package.json").scripts?.start ? 0 : 1)'; then start npm start; fi
+            start node .
             """);
+
+    /** show prints a command before running it. start does the same, and replaces the shell with it. */
+    private static final String HELPERS = """
+            show() { echo "$ $*"; "$@"; }
+            start() { echo "$ $*"; exec "$@"; }
+            """;
 
     static final String GIT_IMAGE = "alpine/git:latest";
 
@@ -60,11 +66,15 @@ enum Language {
         this.label = label;
         this.image = image;
         this.files = files;
-        this.install = install;
-        this.run = run;
+        this.install = HELPERS + install;
+        this.run = HELPERS + run;
     }
 
-    static Optional<Language> detect(Set<String> filesInRepo) {
+    public String label() {
+        return label;
+    }
+
+    public static Optional<Language> detect(Set<String> filesInRepo) {
         return Arrays.stream(values()).filter(l -> l.files.stream().anyMatch(filesInRepo::contains)).findFirst();
     }
 }

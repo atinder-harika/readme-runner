@@ -73,15 +73,26 @@ public class RunExecutor {
         }
     }
 
-    public RunResult execute(Sandbox sandbox, String repoUrl) {
+    public RunResult execute(Sandbox sandbox, String repoUrl, String commitSha, RunLog logs) {
         StageResult clone = sandbox.stage(Language.GIT_IMAGE, Network.INSTALL, false, "/workspace",
-                Map.of("REPO_URL", repoUrl, "GIT_TERMINAL_PROMPT", "0"),
-                "mkdir home && git clone --depth 1 -- \"$REPO_URL\" repo");
+                Map.of("REPO_URL", repoUrl, "COMMIT", commitSha, "GIT_TERMINAL_PROMPT", "0"),
+                """
+                        set -e
+                        mkdir home repo
+                        echo "$ git clone $REPO_URL"
+                        cd repo
+                        git init -q -b main
+                        git remote add origin "$REPO_URL"
+                        git fetch --depth 1 origin "$COMMIT"
+                        git -c advice.detachedHead=false checkout FETCH_HEAD
+                        """,
+                line -> logs.add("clone", line));
         if (!clone.ok()) {
             return failed("Couldn't download the repo. Is it public?", clone);
         }
 
-        StageResult files = sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, REPO, Map.of(), "ls -1A | head -n 500");
+        StageResult files = sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, REPO, Map.of(), "ls -1A | head -n 500",
+                line -> { });
         Set<String> names = Arrays.stream(files.output().split("\n")).collect(Collectors.toSet());
         Optional<Language> detected = Language.detect(names);
         if (detected.isEmpty()) {
@@ -89,14 +100,18 @@ public class RunExecutor {
         }
         Language language = detected.get();
         log.info("Detected {}", language.label);
+        logs.add("clone", "Found " + language.files.stream().filter(names::contains).findFirst().orElseThrow()
+                + ", so this is a " + language.label + " project.");
 
-        StageResult install = sandbox.stage(language.image, Network.INSTALL, false, REPO, Map.of(), language.install);
+        StageResult install = sandbox.stage(language.image, Network.INSTALL, false, REPO, Map.of(), language.install,
+                line -> logs.add("install", line));
         if (!install.ok()) {
             return failed("Installing the " + language.label + " project failed (exit code " + install.exitCode() + ").",
                     install);
         }
 
-        StageResult run = sandbox.stage(language.image, Network.NONE, true, REPO, Map.of(), language.run);
+        StageResult run = sandbox.stage(language.image, Network.NONE, true, REPO, Map.of(), language.run,
+                line -> logs.add("run", line));
         if (run.ok()) {
             return new RunResult(null);
         }

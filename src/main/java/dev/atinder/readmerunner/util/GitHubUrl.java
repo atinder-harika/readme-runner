@@ -13,6 +13,11 @@ public final class GitHubUrl {
     private GitHubUrl() {
     }
 
+    /** Splits a normalized URL into owner and name. */
+    public static String[] ownerAndName(String normalizedUrl) {
+        return normalizedUrl.substring("https://github.com/".length()).split("/");
+    }
+
     /** Returns https://github.com/owner/repo without .git, or empty if it isn't exactly a repo URL. */
     public static Optional<String> normalize(String url) {
         Matcher m = REPO.matcher(url);

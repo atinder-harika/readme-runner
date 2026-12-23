@@ -55,18 +55,21 @@ class Worker implements CommandLineRunner {
     void work(Job job) {
         log.info("Run {} attempt {}: {}", job.id(), job.attempt(), job.repoUrl());
         RunResult result;
+        LogShipper logs = new LogShipper(api, job);
         try (Sandbox sandbox = executor.open("rr-" + job.id() + "-" + job.attempt());
-                ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor()) {
-            heartbeats.scheduleAtFixedRate(() -> heartbeat(job, sandbox), 10, 10, TimeUnit.SECONDS);
+                ScheduledExecutorService timers = Executors.newScheduledThreadPool(2)) {
+            timers.scheduleAtFixedRate(() -> heartbeat(job, sandbox), 10, 10, TimeUnit.SECONDS);
+            timers.scheduleWithFixedDelay(logs::flush, 500, 500, TimeUnit.MILLISECONDS);
             try {
-                result = executor.execute(sandbox, job.repoUrl());
+                result = executor.execute(sandbox, job.repoUrl(), job.commitSha(), logs);
             } finally {
-                heartbeats.shutdownNow();
+                timers.shutdownNow();
             }
         } catch (RuntimeException e) {
             log.error("Run {} broke on our side", job.id(), e);
             result = new RunResult("Something went wrong on our side, not in the repo.");
         }
+        logs.flush();
         try {
             api.complete(job, result);
             log.info("Run {} finished: {}", job.id(), result.succeeded() ? "it works" : result.failureReason());
