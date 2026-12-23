@@ -63,9 +63,17 @@ class SandboxAttackTest {
 
     @Test
     void diskBombStopsAtFiveGigabytes() {
-        StageResult result = run("dd if=/dev/zero of=/workspace/big bs=16M count=400; du -m /workspace/big");
+        // fsync, because unwritten file data counts as memory and would hit the 1 GB memory limit first.
+        StageResult result = run("""
+                i=0
+                while [ $i -lt 100 ] && dd if=/dev/zero of=/workspace/big$i bs=16M count=4 conv=fsync 2>/tmp/err; do
+                  i=$((i+1))
+                done
+                grep 'No space' /tmp/err
+                du -sm /workspace
+                """);
 
-        assertThat(result.output()).contains("No space left on device").containsPattern("51[0-2]\\d\\s+/workspace/big");
+        assertThat(result.output()).contains("No space left on device").containsPattern("51[0-2]\\d\\s+/workspace");
     }
 
     @Test
