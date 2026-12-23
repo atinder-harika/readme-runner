@@ -17,5 +17,6 @@ jobs:
           java-version: 25
           cache: maven
       # The attack tests need the gVisor host.
-      - run: docker compose up -d --build --wait sandbox-host
+      - run: sudo modprobe xfs
+      - run: docker compose up -d --build --wait sandbox-host || { docker compose logs sandbox-host; exit 1; }
       - run: mvn -B verify
