@@ -6,3 +6,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+
+# No default on purpose: the app refuses to start without a token.
+worker:
+  token: ${WORKER_TOKEN}

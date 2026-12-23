@@ -46,6 +46,18 @@ public class Run {
         return id;
     }
 
+    public String getRepoUrl() {
+        return repoUrl;
+    }
+
+    public String getFailureReason() {
+        return failureReason;
+    }
+
+    public int getAttempt() {
+        return attempt;
+    }
+
     public RunStatus getStatus() {
         return status;
     }
