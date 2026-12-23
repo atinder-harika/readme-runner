@@ -1,3 +1,48 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      # The attack tests need the gVisor host.
+      - run: sudo modprobe xfs
+      - run: docker compose up -d --build --wait sandbox-host || { docker compose logs sandbox-host; exit 1; }
+      - run: mvn -B verify
+
+  # Starts everything in a small Kubernetes cluster and runs a real repo in it.
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - run: sudo modprobe xfs
+      # GitHub's own short-lived token, because runners share the limit for calls without one.
+      - run: printf 'WORKER_TOKEN=%s\nGITHUB_TOKEN=%s\n' "$(openssl rand -hex 24)" "${{ github.token }}" > .env
+      - run: sh infra/kubernetes/up.sh
+      - run: sh infra/kubernetes/smoke-test.sh
+      - if: failure()
+        run: |
+          k="kubectl --context kind-readme-runner -n readme-runner"
+          $k get pods -o wide; $k get events --sort-by=.lastTimestamp | tail -30
+          for c in site worker; do $k logs deployment/$c -c $c --tail=60; done
+          $k logs deployment/worker -c sandbox-host --tail=40
 
   # Checks the AWS setup without a login. Creates nothing.
   terraform:
