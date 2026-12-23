@@ -17,6 +17,8 @@ build/
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.tfplan
+full-plan.txt
 !*.tfvars.example
 
 # Node

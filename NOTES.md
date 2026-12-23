@@ -48,3 +48,10 @@ One entry per feature: why it exists, how it works, and what it costs.
 - **How:** a database trigger writes each status change to `outbox` in the same transaction. Every second one server sends the outbox to the topic `run-events` and deletes what Kafka confirmed. A listener stores the events in `run_history` and skips ids it already has. The run id is the message key, so a run's events stay in order.
 - **When things break:** if Kafka is down, runs carry on and events wait in the outbox. If the history can't be stored, the listener retries until it can. A message that can't be read moves to `run-events-unreadable`.
 - **Trade-off:** for one reader, writing the history straight from the trigger would be simpler. Kafka pays off with a second reader. It has one server and one copy of each message, and the trigger is easy to miss when reading only the Java code.
+
+## AWS with Terraform
+- **Why:** the whole setup is readable, repeatable and gone with one command.
+- **How:** free parts always exist. Servers, public IPs and the database only exist with `run_servers=true`. A test plans against a pretend AWS in CI and fails if anything paid is created by default.
+- **Safety:** the worker has its own role that can read one key, its own token. AWS's ready-made policy for remote access would have let it read every key, so the permissions are written out instead. No SSH port is open, and nobody can connect to the worker.
+- **Keys:** Terraform only creates placeholders. The real values are set by hand and never reach the code or the state file.
+- **Trade-off:** servers have public IPs instead of a NAT gateway, which would cost about $33 a month more. The state is a local file, so only one person can apply.

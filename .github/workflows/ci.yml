@@ -20,3 +20,45 @@ jobs:
       - run: sudo modprobe xfs
       - run: docker compose up -d --build --wait sandbox-host || { docker compose logs sandbox-host; exit 1; }
       - run: mvn -B verify
+
+  # Checks the AWS setup without a login. Creates nothing.
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.13.4
+      - run: terraform fmt -check -recursive
+      - run: terraform init -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
+
+  # The servers on AWS download these. Only from main, and only when everything else passed.
+  images:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, kubernetes, terraform]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - run: mvn -q -B -DskipTests package
+      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: |
+          image=ghcr.io/atinder-harika/readme-runner
+          docker build --target site -t $image-site:main .
+          docker build --target worker -t $image-worker:main .
+          docker build -t $image-sandbox-host:main infra/sandbox-host
+          for name in site worker sandbox-host; do docker push $image-$name:main; done
