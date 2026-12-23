@@ -49,7 +49,7 @@ class ScannerTest {
     }
 
     private List<Finding> scan(String setup) {
-        new RunExecutor(docker).pullScanners();
+        new RunExecutor(docker).prepareImages();
         try (Sandbox sandbox = new Sandbox(docker, "scan-" + UUID.randomUUID(), Duration.ofSeconds(90))) {
             sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, "/workspace", Map.of(),
                     "mkdir home repo; cd repo; " + setup, line -> { });

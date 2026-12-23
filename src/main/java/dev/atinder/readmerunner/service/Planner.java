@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClient;
 
 import dev.atinder.readmerunner.repository.PlanRepository;
 import dev.atinder.readmerunner.repository.PlanRepository.Plan;
+import dev.atinder.readmerunner.sandbox.Part;
 import dev.atinder.readmerunner.service.GitHubClient.Repo;
 import dev.atinder.readmerunner.util.StepRules;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,10 +39,10 @@ public class Planner {
     private record Candidate(Content content) {
     }
 
-    private record Content(List<Part> parts) {
+    private record Content(List<Text> parts) {
     }
 
-    private record Part(String text) {
+    private record Text(String text) {
     }
 
     private static final Logger log = LoggerFactory.getLogger(Planner.class);
@@ -88,7 +89,7 @@ public class Planner {
     public Optional<Plan> plan(Repo repo, String visitor) {
         Optional<Plan> known = plans.find(repo.url(), repo.sha());
         Optional<String> readme = repo.files().stream().filter(f -> README.matcher(f).matches()).findFirst();
-        if (known.isPresent() || key.isBlank() || repo.language() == null || readme.isEmpty()
+        if (known.isPresent() || key.isBlank() || repo.parts().isEmpty() || readme.isEmpty()
                 || !limit.tryUse("plan", visitor, PLANS_PER_VISITOR) || !limit.tryUse("plan", "everyone", PLANS_PER_DAY)) {
             return known;
         }
@@ -106,8 +107,10 @@ public class Planner {
         String readme = read(repo, readmeFile, 20_000);
         List<String> linked = LINK.matcher(readme).results().map(m -> m.group(1)).distinct()
                 .filter(repo.files()::contains).limit(3).toList();
+        Part part = repo.parts().getFirst();
+        String folder = part.folder().isEmpty() ? "" : part.folder() + "/";
         StringBuilder material = new StringBuilder("<file name=\"" + readmeFile + "\">\n" + readme + "\n</file>\n");
-        Stream.concat(linked.stream(), Stream.of("package.json", "requirements.txt", "pyproject.toml"))
+        Stream.concat(linked.stream(), Stream.of("package.json", "requirements.txt", "pyproject.toml").map(f -> folder + f))
                 .filter(repo.files()::contains).distinct()
                 .forEach(f -> material.append("<file name=\"").append(f).append("\">\n").append(read(repo, f, 6_000))
                         .append("\n</file>\n"));
@@ -121,8 +124,9 @@ public class Planner {
                 install: the commands that install and build it, in order. run: the one command that starts it.
                 Follow the README. Leave out git clone, cd, creating a virtual environment, tests and Docker.
                 Every command must start with one of: %s. No quotes, pipes, && or variables. At most %d commands.
-                """.formatted(repo.language().label(), String.join(", ", StepRules.programs(repo.language())),
-                StepRules.MAX_STEPS);
+                The commands run inside the folder "/%s".
+                """.formatted(part.language().label(), String.join(", ", StepRules.programs(part.language())),
+                StepRules.MAX_STEPS, folder);
         Response response = gemini.post().uri("/v1beta/models/{model}:generateContent", model)
                 .header("x-goog-api-key", key)
                 .body(Map.of(
@@ -133,7 +137,11 @@ public class Planner {
                 .retrieve().body(Response.class);
         Answer answer = json.readValue(response.candidates().getFirst().content().parts().getFirst().text(), Answer.class);
         String summary = answer.summary().substring(0, Math.min(400, answer.summary().length()));
-        if (StepRules.allows(repo.language(), answer.install(), answer.run())) {
+        if (repo.parts().size() > 1) {
+            // One set of commands can't start several parts, so those use our usual steps.
+            return new Plan(summary, List.of(), null);
+        }
+        if (StepRules.allows(part.language(), answer.install(), answer.run())) {
             return new Plan(summary, answer.install(), answer.run());
         }
         log.info("Refused the suggested commands for {}: {} then {}", repo.name(), answer.install(), answer.run());

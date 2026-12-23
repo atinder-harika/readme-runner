@@ -34,6 +34,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import dev.atinder.readmerunner.entity.Run;
 import dev.atinder.readmerunner.repository.RunRepository;
 import dev.atinder.readmerunner.sandbox.Language;
+import dev.atinder.readmerunner.sandbox.Part;
 import dev.atinder.readmerunner.service.GitHubClient;
 import dev.atinder.readmerunner.service.GitHubClient.Repo;
 import dev.atinder.readmerunner.service.Reaper;
@@ -215,7 +216,7 @@ class QueueTest {
     @Test
     void aRunGoesFromStartToFailedOverHttp() {
         when(github.find("a", "b")).thenReturn(
-                new Repo("a/b", null, 0, 1, "abc123", Language.NODE, List.of("package.json")));
+                new Repo("a/b", null, 0, 1, "abc123", List.of(new Part("", Language.NODE)), List.of("package.json")));
         assertThat(mvc.post().uri("/runs").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"repoUrl\":\"https://github.com/a/b.git\"}")).hasStatus(202);
         UUID id = jdbc.queryForObject("SELECT id FROM runs", UUID.class);

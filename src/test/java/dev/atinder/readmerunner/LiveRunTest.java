@@ -31,6 +31,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import dev.atinder.readmerunner.entity.Run;
 import dev.atinder.readmerunner.repository.RunRepository;
 import dev.atinder.readmerunner.sandbox.Language;
+import dev.atinder.readmerunner.sandbox.Part;
 import dev.atinder.readmerunner.service.GitHubClient;
 import dev.atinder.readmerunner.service.GitHubClient.Repo;
 
@@ -149,7 +150,7 @@ class LiveRunTest {
     // --- helpers ---
 
     private static Repo repo(long sizeKb) {
-        return new Repo("a/b", "A test repo", 1, sizeKb, "abc123", Language.NODE, List.of("package.json"));
+        return new Repo("a/b", "A test repo", 1, sizeKb, "abc123", List.of(new Part("", Language.NODE)), List.of("package.json"));
     }
 
     private UUID claimedRun() {

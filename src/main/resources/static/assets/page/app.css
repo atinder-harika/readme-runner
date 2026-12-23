@@ -99,6 +99,8 @@ button:disabled { background: var(--line); color: var(--text); cursor: progress;
 
 .typer { padding: 1rem; cursor: pointer; }
 .typer h2 { font-size: 1.75rem; }
+.typer small { font: 400 .7rem "Sometype Mono", monospace; color: var(--amber); opacity: 0; transition: opacity .6s var(--ease); }
+.typer small.on { opacity: 1; transition-duration: .1s; }
 .typer p { color: var(--dim); font-size: .875rem; margin: .5rem 0 1rem; overflow-wrap: anywhere; }
 .typer pre { flex: 1 1 0; min-height: 10rem; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; font: inherit; font-size: .875rem; line-height: 1.5; color: var(--phosphor); white-space: pre-wrap; overflow-wrap: anywhere; }
 .typer pre span::after { content: ""; display: inline-block; width: .6em; height: 1.1em; background: var(--amber); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }

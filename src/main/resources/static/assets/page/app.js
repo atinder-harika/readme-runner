@@ -148,7 +148,7 @@ if (repo) {
   const STAGES = ["clone", "scan", "install", "run"];
   const SAYS = { clone: "Downloading the code", scan: "Scanning for known problems", install: "Installing", run: "Starting it" };
   const log = $("#log");
-  let stage, stageStart, lastLine, lastSeen, attempt, commands = [], readmeBroken = false, timer;
+  let stage, stageStart, lastLine, lastSeen, attempt, commands = new Map(), readmeBroken = false, needsDatabase = false, timer;
 
   // --- what it is ---
 
@@ -198,12 +198,16 @@ if (repo) {
 
   const typed = document.createElement("span");
   $("#code").append(typed);
-  let at = 0;
+  let at = 0, larping;
   function type() {
     if (at >= code.length) at = 0;
     at += 3 + Math.random() * 5 | 0;
     typed.textContent = code.slice(Math.max(0, at - 2_500), at);
     field.pulse(.03);
+    // The joke: it only admits you're pretending while you type.
+    $("#larp").classList.add("on");
+    clearTimeout(larping);
+    larping = setTimeout(() => $("#larp").classList.remove("on"), 1_000);
   }
   addEventListener("keydown", (e) => {
     if ($("#typer").hidden || e.ctrlKey || e.metaKey || e.altKey || (e.key.length > 1 && e.key !== "Enter")) return;
@@ -240,7 +244,7 @@ if (repo) {
   let following = true;
   function write(text, className) {
     const line = document.createElement("div");
-    line.className = className ?? (text.startsWith("$ ") ? "command" : "");
+    line.className = className ?? (/^(\[[\w.-]+\] )?\$ /.test(text) ? "command" : "");
     paint(line, text);
     log.append(line);
     if (following) log.scrollTop = log.scrollHeight;
@@ -274,8 +278,8 @@ if (repo) {
 
   function reset() {
     log.replaceChildren();
-    commands = [];
-    readmeBroken = false;
+    commands = new Map();
+    readmeBroken = needsDatabase = false;
     stage = undefined;
     for (const name of STAGES) { cell(name).className = ""; cell(name).querySelector("time").textContent = ""; }
   }
@@ -307,8 +311,11 @@ if (repo) {
       attempt = line.attempt;
       enter(line.stage, line.at);
       write(line.text);
-      if (line.text.startsWith("The README's steps didn't work.")) { commands.splice(1); readmeBroken = true; }
-      if (line.text.startsWith("$ ") && line.stage !== "scan") commands.push(line.text.slice(2));
+      if (line.text.startsWith("The README's steps didn't work.")) { commands = new Map([["", commands.get("").slice(0, 1)]]); readmeBroken = true; }
+      if (line.text.startsWith("This repo needs PostgreSQL")) needsDatabase = true;
+      // Lines from a repo with several parts start with the part's folder: "[backend] $ npm start".
+      const [, part = "", command] = line.text.match(/^(?:\[([\w.-]+)\] )?\$ (.*)/) ?? [];
+      if (command && line.stage !== "scan") commands.set(part, [...commands.get(part) ?? [], command]);
       field.pulse(.05);
     });
     source.addEventListener("done", async (e) => {
@@ -331,13 +338,18 @@ if (repo) {
     const verdict = $("#verdict");
     verdict.classList.toggle("failed", !works);
     verdict.querySelector("h2").textContent = works ? "It runs." : "No luck.";
+    const parts = [...commands].filter(([part]) => part);
     verdict.querySelector(".reason").textContent = !works ? failureReason
       : readmeBroken ? "It works, but not by following the README. Those steps failed, so we used the usual ones."
+      : parts.length > 1 ? `We ran ${parts.map(([part]) => part).join(" and ")} at the same time, and they all worked.`
       : "We downloaded it, installed it and started it, and it worked.";
     verdict.querySelector(".steps").hidden = !works;
     if (works) {
-      const [clone, ...rest] = commands;
-      verdict.querySelector("pre").textContent = [clone, `cd ${repo.split("/")[1]}`, ...rest].join("\n");
+      const [clone, ...rest] = commands.get("");
+      const steps = [clone, `cd ${repo.split("/")[1]}`, ...rest];
+      if (needsDatabase) steps.push("", "# It also needs a PostgreSQL database. See the repo's README for its settings.");
+      for (const [part, own] of parts) steps.push("", `# In a new terminal: ${part}`, `cd ${repo.split("/")[1]}/${part}`, ...own);
+      verdict.querySelector("pre").textContent = steps.join("\n");
     }
     $("#findings").hidden = !findings.length;
     $("#findings summary").textContent = `The scan found ${findings.length} ${findings.length === 1 ? "thing" : "things"} to know about`;

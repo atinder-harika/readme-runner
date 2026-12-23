@@ -1,13 +1,17 @@
 package dev.atinder.readmerunner.sandbox;
 
 import java.time.Duration;
-import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Function;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +45,21 @@ public class RunExecutor {
     private static final Pattern NEEDS_INTERNET = Pattern.compile("ENOTFOUND|EAI_AGAIN|ENETUNREACH|UnknownHostException"
             + "|Temporary failure in name resolution|Name or service not known|Network is unreachable");
 
+    private static final String NEEDS_POSTGRES = "NEEDS-POSTGRES";
+    private static final String NEEDS_NEWEST_JAVA = "NEEDS-NEWEST-JAVA";
+    /** Lists the files that tell us what a repo is, and whether they mention PostgreSQL or a Java above 21. */
+    private static final String LOOK = """
+            look() {
+              find . -maxdepth 2 -type f ! -path './.*/*' \\( -name pom.xml -o -name gradlew -o -name build.gradle \\
+                -o -name build.gradle.kts -o -name requirements.txt -o -name pyproject.toml -o -name package.json \\) "$@"
+            }
+            look | sed 's|^[.]/||' | sort | head -n 200
+            look -exec grep -liE 'postgres|psycopg|asyncpg|"pg"' {} + | grep -q . && echo %s
+            look -exec grep -lE '(java[.]version|release|source|target)>2[2-9]|of[(]2[2-9][)]|VERSION_2[2-9]' {} + \\
+              | grep -q . && echo %s
+            true
+            """.formatted(NEEDS_POSTGRES, NEEDS_NEWEST_JAVA);
+
     private final Docker docker;
 
     public RunExecutor(Docker docker) {
@@ -54,8 +73,15 @@ public class RunExecutor {
     /** Cleans up and downloads the images first, so runs don't spend their time limit on it. */
     public void prepareHost() {
         removeLeftovers();
+        prepareImages();
+    }
+
+    void prepareImages() {
         pull(Language.GIT_IMAGE);
-        pullScanners();
+        pull(Language.OLDER_JAVA_IMAGE);
+        pull(Sandbox.DATABASE_IMAGE);
+        pull(Scanner.OSV_IMAGE);
+        pull(Scanner.GITLEAKS_IMAGE);
         for (Language language : Language.values()) {
             pull(language.image);
         }
@@ -63,18 +89,15 @@ public class RunExecutor {
 
     /** Stops containers a crashed worker left running, and deletes their files. */
     void removeLeftovers() {
-        // shortcut: assumes one worker per Docker host, give each worker its own label to run more.
         for (String container : docker.lines("ps", "--all", "--quiet", "--filter", "label=" + Sandbox.LABEL)) {
             docker.run("rm", "--force", "--volumes", container);
         }
         for (String volume : docker.lines("volume", "ls", "--quiet", "--filter", "label=" + Sandbox.LABEL)) {
             docker.run("volume", "rm", "--force", volume);
         }
-    }
-
-    void pullScanners() {
-        pull(Scanner.OSV_IMAGE);
-        pull(Scanner.GITLEAKS_IMAGE);
+        for (String network : docker.lines("network", "ls", "--quiet", "--filter", "label=" + Sandbox.LABEL)) {
+            docker.run("network", "rm", network);
+        }
     }
 
     private void pull(String image) {
@@ -103,48 +126,83 @@ public class RunExecutor {
             return new RunResult(reason("Couldn't download the repo. Is it public?", clone), List.of());
         }
 
-        StageResult files = sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, REPO, Map.of(), "ls -1A | head -n 500",
-                line -> { });
-        Set<String> names = Arrays.stream(files.output().split("\n")).collect(Collectors.toSet());
-        Optional<Language> detected = Language.detect(names);
-        if (detected.isEmpty()) {
+        StageResult files = sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, REPO, Map.of(), LOOK, line -> { });
+        List<String> paths = files.output().lines().toList();
+        List<Part> parts = Part.find(paths);
+        if (parts.isEmpty()) {
             return new RunResult(reason("We support Node, Python and Java for now.", files), List.of());
         }
-        Language language = detected.get();
-        log.info("Detected {}", language.label);
-        logs.add("clone", "Found " + language.files.stream().filter(names::contains).findFirst().orElseThrow()
-                + ", so this is a " + language.label + " project.");
+        log.info("Found {}", parts);
+        for (Part part : parts) {
+            logs.add("clone", (part.folder().isEmpty() ? "This is" : "The " + part.folder() + " folder is") + " a "
+                    + part.language().label + " project.");
+        }
 
         List<Finding> findings = new Scanner(sandbox, REPO, logs).scan();
+        boolean needsDatabase = paths.contains(NEEDS_POSTGRES);
+        boolean newestJava = paths.contains(NEEDS_NEWEST_JAVA);
 
-        String problem = null;
-        if (start != null) {
-            problem = installAndRun(sandbox, language, language.installWith(steps), language.runWith(start), logs);
+        // shortcut: README steps are only used for repos with one part, ask Gemini for steps per part to change that.
+        if (start != null && parts.size() == 1) {
+            Language language = parts.getFirst().language();
+            String problem = installAndRun(sandbox, parts, needsDatabase, newestJava, l -> l.installWith(steps),
+                    l -> l.runWith(start), logs);
             if (problem == null || problem.equals(OUT_OF_TIME)) {
                 return new RunResult(problem, findings);
             }
             logs.add("install", "The README's steps didn't work. Trying the usual " + language.label + " steps.");
+            sandbox.resetParts();
         }
-        return new RunResult(installAndRun(sandbox, language, language.install, language.run, logs), findings);
+        return new RunResult(installAndRun(sandbox, parts, needsDatabase, newestJava, l -> l.install, l -> l.run, logs),
+                findings);
     }
 
-    /** Returns null when it worked, or what went wrong. */
-    private static String installAndRun(Sandbox sandbox, Language language, String install, String run, RunLog logs) {
-        StageResult installed = sandbox.stage(language.image, Network.INSTALL, false, REPO, Map.of(), install,
-                line -> logs.add("install", line));
-        if (!installed.ok()) {
-            return reason("Installing the " + language.label + " project failed (exit code " + installed.exitCode() + ").",
-                    installed);
+    /** Returns null when every part worked, or what went wrong. */
+    static String installAndRun(Sandbox sandbox, List<Part> parts, boolean needsDatabase, boolean newestJava,
+            Function<Language, String> install, Function<Language, String> run, RunLog logs) {
+        for (Part part : parts) {
+            StageResult installed = sandbox.stage(part.language().image(newestJava), Network.INSTALL, false,
+                    part.folder().isEmpty() ? REPO : REPO + "/" + part.folder(), Map.of(), install.apply(part.language()),
+                    line -> logs.add("install", part.tag() + line));
+            if (!installed.ok()) {
+                return reason(part.tag() + "Installing the " + part.language().label + " project failed (exit code "
+                        + installed.exitCode() + ").", installed);
+            }
         }
-        StageResult ran = sandbox.stage(language.image, Network.NONE, true, REPO, Map.of(), run,
-                line -> logs.add("run", line));
-        if (ran.ok()) {
-            return null;
+        if (needsDatabase) {
+            logs.add("run", "This repo needs PostgreSQL, so we started an empty one for it.");
+            sandbox.startDatabase();
         }
+
+        CountDownLatch everyone = new CountDownLatch(parts.size());
+        Map<Part, StageResult> results = new LinkedHashMap<>();
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            Map<Part, Future<StageResult>> started = new LinkedHashMap<>();
+            for (Part part : parts) {
+                started.put(part, threads.submit(() -> sandbox.start(part, part.language().image(newestJava),
+                        run.apply(part.language()), line -> logs.add("run", part.tag() + line), everyone)));
+            }
+            for (Part part : parts) {
+                results.put(part, started.get(part).get());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted", e);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException("A part couldn't be started", e.getCause());
+        }
+
+        // A part that failed by itself says more than one we stopped because of it.
+        return parts.stream().filter(part -> !results.get(part).ok())
+                .min(Comparator.comparing(part -> results.get(part).end() == End.CANCELLED))
+                .map(part -> whyItFailed(part, results.get(part))).orElse(null);
+    }
+
+    private static String whyItFailed(Part part, StageResult ran) {
         if (NEEDS_INTERNET.matcher(ran.output()).find()) {
-            return reason("Installed fine, but it needs the internet to run, and the sandbox is offline.", ran);
+            return reason(part.tag() + "Installed fine, but it needs the internet to run, and the sandbox is offline.", ran);
         }
-        return reason("It installed, but stopped with exit code " + ran.exitCode() + " when we ran it.", ran);
+        return reason(part.tag() + "It installed, but stopped with exit code " + ran.exitCode() + " when we ran it.", ran);
     }
 
     private static String reason(String reason, StageResult stage) {

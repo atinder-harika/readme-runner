@@ -5,8 +5,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -20,15 +18,15 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
-import dev.atinder.readmerunner.sandbox.Language;
+import dev.atinder.readmerunner.sandbox.Part;
 
 /** Looks up public repos. Answers are kept for 10 minutes, because GitHub allows 60 calls an hour without a token. */
 @Service
 @Profile("!worker")
 public class GitHubClient {
 
-    /** language is null when we can't run the repo. */
-    public record Repo(String name, String description, int stars, long sizeKb, String sha, Language language,
+    /** parts is empty when we can't run the repo. */
+    public record Repo(String name, String description, int stars, long sizeKb, String sha, List<Part> parts,
             List<String> files) {
 
         public String url() {
@@ -96,10 +94,8 @@ public class GitHubClient {
                     .retrieve().body(Tree.class);
             List<String> files = tree.tree().stream().filter(e -> "blob".equals(e.type())).map(Entry::path)
                     .limit(MAX_FILES).toList();
-            Set<String> atTheTop = tree.tree().stream().map(Entry::path).filter(p -> !p.contains("/"))
-                    .collect(Collectors.toSet());
             return new Repo(details.fullName(), details.description(), details.stars(), details.sizeKb(), sha,
-                    Language.detect(atTheTop).orElse(null), files);
+                    Part.find(tree.tree().stream().filter(e -> "blob".equals(e.type())).map(Entry::path).toList()), files);
         } catch (HttpClientErrorException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "There's no public repo called " + owner + "/" + name);
         } catch (HttpClientErrorException.Conflict e) {

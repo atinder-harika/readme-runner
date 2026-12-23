@@ -10,6 +10,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -43,7 +46,9 @@ public class Sandbox implements AutoCloseable {
         }
     }
 
-    static final String LABEL = "readme-runner";
+    /** Marks what belongs to this worker. A starting worker deletes everything with its label, so never share one. */
+    static final String LABEL = System.getenv().getOrDefault("SANDBOX_LABEL", "readme-runner");
+    static final String DATABASE_IMAGE = "postgres:18-alpine";
     private static final String PROXY = "http://172.30.0.2:3128";
     private static final int OUTPUT_LIMIT = 8_000;
 
@@ -54,7 +59,10 @@ public class Sandbox implements AutoCloseable {
     private final Docker docker;
     private final String name;
     private final long deadline;
+    private final Set<String> containers = ConcurrentHashMap.newKeySet();
+    private Map<String, String> database;
     private volatile boolean cancelled;
+    private volatile boolean partFailed;
 
     public Sandbox(Docker docker, String name, Duration limit) {
         this.docker = docker;
@@ -74,7 +82,73 @@ public class Sandbox implements AutoCloseable {
     /** Runs a shell script in a new container, until it exits, answers on a port, or time runs out. */
     StageResult stage(String image, Network network, boolean waitForAnswer, String folder, Map<String, String> env,
             String script, Consumer<String> onLine) {
-        Process process = docker.start(command(image, network, folder, env, script));
+        return stage(name, image, network.dockerName, waitForAnswer, folder, env, script, onLine, new CountDownLatch(0));
+    }
+
+    /**
+     * Starts one part of the repo. Once it answers, it stays up until every other part has answered too, so they all
+     * run at the same time. When one part fails, the others are stopped.
+     */
+    StageResult start(Part part, String image, String script, Consumer<String> onLine, CountDownLatch everyone) {
+        String container = part.folder().isEmpty() ? name : name + "-" + part.folder();
+        String folder = part.folder().isEmpty() ? "/workspace/repo" : "/workspace/repo/" + part.folder();
+        boolean ok = false;
+        try {
+            StageResult result = stage(container, image, database == null ? "none" : name, true, folder,
+                    database == null ? Map.of() : database, script, onLine, everyone);
+            ok = result.ok();
+            return result;
+        } finally {
+            partFailed |= !ok;
+            everyone.countDown();
+        }
+    }
+
+    /** Forgets that a part failed, so the parts can be started again with other commands. */
+    void resetParts() {
+        partFailed = false;
+    }
+
+    /** Starts an empty PostgreSQL that only this run's parts can reach. They still can't reach anything else. */
+    void startDatabase() {
+        if (database != null) {
+            return;
+        }
+        docker.run("network", "create", "--internal", "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated",
+                "--label", LABEL, name);
+        String container = name + "-db";
+        containers.add(container);
+        docker.run("run", "--detach", "--pull", "never", "--name", container, "--label", LABEL,
+                "--runtime", "runsc", "--network", name,
+                "--cpus", "1", "--memory", "512m", "--memory-swap", "512m", "--pids-limit", "256",
+                "--user", "70:70", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
+                "--tmpfs", "/var/lib/postgresql:size=256m,uid=70,gid=70", "--tmpfs", "/var/run/postgresql:uid=70,gid=70",
+                "--log-driver", "none", "--env", "POSTGRES_PASSWORD=postgres", "--env", "POSTGRES_DB=app", DATABASE_IMAGE);
+        // Docker's names don't work inside gVisor, so the parts get the address.
+        String host = docker.lines("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+                container).getFirst();
+        // -h, because while it sets itself up, PostgreSQL only answers on its local socket.
+        for (int i = 0; !docker.succeeds(10, "exec", container, "pg_isready", "-h", host, "-U", "postgres"); i++) {
+            if (i == 30) {
+                throw new IllegalStateException("The run's database didn't start");
+            }
+            try {
+                Thread.sleep(1_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted", e);
+            }
+        }
+        database = Map.of("SPRING_DATASOURCE_URL", "jdbc:postgresql://" + host + ":5432/app",
+                "SPRING_DATASOURCE_USERNAME", "postgres", "SPRING_DATASOURCE_PASSWORD", "postgres",
+                "DATABASE_URL", "postgresql://postgres:postgres@" + host + ":5432/app",
+                "PGHOST", host, "PGUSER", "postgres", "PGPASSWORD", "postgres", "PGDATABASE", "app");
+    }
+
+    private StageResult stage(String container, String image, String network, boolean waitForAnswer, String folder,
+            Map<String, String> env, String script, Consumer<String> onLine, CountDownLatch everyone) {
+        containers.add(container);
+        Process process = docker.start(command(container, image, network, folder, env, script));
         StringBuilder output = new StringBuilder();
         Thread reader = Thread.ofVirtual().start(() -> read(process, output, onLine));
         try {
@@ -82,20 +156,22 @@ public class Sandbox implements AutoCloseable {
             while (end == null) {
                 if (process.waitFor(waitForAnswer ? 2_000 : 500, TimeUnit.MILLISECONDS)) {
                     end = End.EXITED;
-                } else if (cancelled) {
+                } else if (cancelled || partFailed) {
                     end = End.CANCELLED;
                 } else if (System.nanoTime() > deadline) {
                     end = End.OUT_OF_TIME;
                 } else if (waitForAnswer) {
-                    Optional<String> port = docker.output(30, "exec", name, "sh", "-c", ANSWERS);
+                    Optional<String> port = docker.output(30, "exec", container, "sh", "-c", ANSWERS);
                     if (port.isPresent()) {
                         end = End.ANSWERED;
                         onLine.accept("The app answered on port " + port.get().strip() + ".");
+                        everyone.countDown();
+                        everyone.await();
                     }
                 }
             }
             if (end != End.EXITED) {
-                stop(process);
+                stop(container, process);
             }
             reader.join(Duration.ofSeconds(5));
             synchronized (output) {
@@ -111,12 +187,12 @@ public class Sandbox implements AutoCloseable {
         }
     }
 
-    private List<String> command(String image, Network network, String folder, Map<String, String> env,
-            String script) {
+    private List<String> command(String container, String image, String network, String folder,
+            Map<String, String> env, String script) {
         List<String> args = new ArrayList<>(List.of("run", "--rm", "--pull", "never",
-                "--name", name, "--label", LABEL,
+                "--name", container, "--label", LABEL,
                 "--runtime", "runsc",
-                "--network", network.dockerName,
+                "--network", network,
                 "--cpus", "1", "--memory", "1g", "--memory-swap", "1g", "--pids-limit", "512",
                 "--user", "1000:1000", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                 "--read-only", "--tmpfs", "/tmp:size=256m,mode=1777",
@@ -129,9 +205,11 @@ public class Sandbox implements AutoCloseable {
                 "--env", "PYTHONUNBUFFERED=1"));
         // Java ignores HOME and HTTPS_PROXY, so it needs its own settings.
         String java = "-Duser.home=/workspace/home";
-        if (network == Network.INSTALL) {
+        if (network.equals(Network.INSTALL.dockerName)) {
             args.addAll(List.of("--env", "HTTPS_PROXY=" + PROXY, "--env", "https_proxy=" + PROXY,
-                    "--env", "MAVEN_ARGS=-Daether.connector.http.useSystemProperties=true -Dstyle.color=always"));
+                    "--env", "MAVEN_ARGS=-Daether.connector.http.useSystemProperties=true -Dstyle.color=always",
+                    // Otherwise Maven prints two warnings about the proxy settings for every download.
+                    "--env", "MAVEN_OPTS=-Dorg.slf4j.simpleLogger.log.org.eclipse.aether.transport.http=error"));
             java += " -Dhttps.proxyHost=172.30.0.2 -Dhttps.proxyPort=3128";
         }
         args.addAll(List.of("--env", "JAVA_TOOL_OPTIONS=" + java));
@@ -145,9 +223,9 @@ public class Sandbox implements AutoCloseable {
     }
 
     /** Repeats, because the container may not exist yet when the first removal runs. */
-    private void stop(Process process) throws InterruptedException {
+    private void stop(String container, Process process) throws InterruptedException {
         for (int i = 0; i < 10; i++) {
-            docker.succeeds(30, "rm", "--force", "--volumes", name);
+            docker.succeeds(30, "rm", "--force", "--volumes", container);
             if (process.waitFor(2, TimeUnit.SECONDS)) {
                 return;
             }
@@ -178,7 +256,10 @@ public class Sandbox implements AutoCloseable {
 
     @Override
     public void close() {
-        docker.succeeds(30, "rm", "--force", "--volumes", name);
+        containers.forEach(container -> docker.succeeds(30, "rm", "--force", "--volumes", container));
+        if (docker.succeeds(10, "network", "inspect", name)) {
+            docker.succeeds(30, "network", "rm", name);
+        }
         docker.succeeds(30, "volume", "rm", "--force", name);
     }
 }

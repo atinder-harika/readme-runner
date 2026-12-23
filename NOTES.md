@@ -27,3 +27,18 @@ One entry per feature: why it exists, how it works, and what it costs.
 - **Why:** people should know about old, risky dependencies and leaked keys.
 - **How:** OSV-Scanner and gitleaks run inside the same sandbox. Leaked keys are never shown, only where they are.
 - **Trade-off:** findings don't stop a run, and a clean scan is not proof that code is safe.
+
+## Repos with a backend and a frontend
+- **Why:** full-stack repos keep each half in its own folder, so looking only at the top found nothing to run.
+- **How:** each part gets its own container, 1 GB of memory and prefix in the log. A part that answers stays up until all have answered, so they really run together. If one fails, the others stop and the failed one is named. A repo that mentions PostgreSQL gets an empty one on a private network with no way out.
+- **Trade-off:** it proves each part starts, not that the frontend can talk to the backend. That needs the repo's own settings. Only PostgreSQL is supported, and one run can now use up to 3.5 GB.
+
+## Java 21 for older projects
+- **Why:** many projects made for Java 21 or older don't build on 25. Service Status failed that way, because Lombok's code generation is off by default there.
+- **How:** a build file that asks for 22 or newer gets Java 25. Everything else gets 21.
+- **Trade-off:** a version set in an unusual way is missed and gets 21.
+
+## One label per worker
+- **Why:** a starting worker deletes what a crashed one left behind. A second worker on the same Docker host deleted the first one's sandboxes too.
+- **How:** everything a worker creates carries its `SANDBOX_LABEL`, and it only cleans up its own.
+- **Trade-off:** each extra worker on a host must be given its own label.

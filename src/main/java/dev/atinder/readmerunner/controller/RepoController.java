@@ -1,5 +1,7 @@
 package dev.atinder.readmerunner.controller;
 
+import java.util.stream.Collectors;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.context.annotation.Profile;
@@ -44,6 +46,9 @@ public class RepoController {
                 .filter(f -> f.matches(".*\\.(js|jsx|ts|tsx|py|java)") && !f.matches(".*(test|config|\\.min\\.).*"))
                 .findFirst().orElse(null);
         return new RepoResponse(repo.name(), repo.description(), repo.stars(), repo.sizeKb(), repo.sha(),
-                repo.language() == null ? null : repo.language().label(), codeFile);
+                repo.parts().isEmpty() ? null : repo.parts().stream()
+                        .map(part -> (part.folder().isEmpty() ? "" : part.folder() + ": ") + part.language().label())
+                        .collect(Collectors.joining(", ")),
+                codeFile);
     }
 }

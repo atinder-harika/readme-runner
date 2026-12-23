@@ -44,7 +44,9 @@ public enum Language {
             if [ -f package-lock.json ]; then show npm ci; else show npm install; fi
             show npm run build --if-present
             """, """
-            if node -e 'process.exit(require("./package.json").scripts?.start ? 0 : 1)'; then start npm start; fi
+            has() { node -e "process.exit(require('./package.json').scripts?.$1 ? 0 : 1)"; }
+            if has start; then start npm start; fi
+            if has dev; then start npm run dev; fi
             start node .
             """);
 
@@ -54,6 +56,8 @@ public enum Language {
             start() { echo "$ $*"; exec "$@"; }
             """;
 
+    /** For projects made for Java 21 or older. Many of them don't build on 25, mostly because of Lombok. */
+    static final String OLDER_JAVA_IMAGE = "maven:3.9-eclipse-temurin-21";
     static final String GIT_IMAGE = "alpine/git:latest";
 
     final String label;
@@ -78,6 +82,10 @@ public enum Language {
 
     String runWith(String step) {
         return HELPERS + (this == PYTHON ? ". .venv/bin/activate\n" : "") + "start " + step + "\n";
+    }
+
+    String image(boolean newestJava) {
+        return this == JAVA && !newestJava ? OLDER_JAVA_IMAGE : image;
     }
 
     public String label() {

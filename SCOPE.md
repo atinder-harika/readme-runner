@@ -76,6 +76,8 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 - **Stages:** clone, install and run are separate containers. Only the project folder carries over.
 - **Time:** the 10 minutes cover all three stages.
 - **Language:** the first match wins: Java (`pom.xml`, `gradlew`), Python (`requirements.txt`, `pyproject.toml`), Node (`package.json`). None of these: the run fails with "We support Node, Python and Java for now".
+- **Repos with several parts:** if nothing matches at the top, each folder one level down is checked, up to 3 parts. All of them must answer at the same time. README steps are only used for repos with one part.
+- **Database:** if a part mentions PostgreSQL, the run gets its own empty one, reachable only from that run.
 - **It works when** the app answers over HTTP, or a program that ends by itself exits with 0.
 - **Processes:** gVisor uses about two host processes for each one inside, so 512 allows roughly 250.
 

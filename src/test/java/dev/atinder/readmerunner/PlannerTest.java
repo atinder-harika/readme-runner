@@ -29,6 +29,7 @@ import dev.atinder.readmerunner.repository.FindingRepository.Finding;
 import dev.atinder.readmerunner.repository.PlanRepository.Plan;
 import dev.atinder.readmerunner.repository.RunRepository;
 import dev.atinder.readmerunner.sandbox.Language;
+import dev.atinder.readmerunner.sandbox.Part;
 import dev.atinder.readmerunner.service.GitHubClient.Repo;
 import dev.atinder.readmerunner.service.Planner;
 import dev.atinder.readmerunner.service.RunFinisher;
@@ -136,7 +137,7 @@ class PlannerTest {
     // --- helpers ---
 
     private static Repo repo(String sha) {
-        return new Repo("a/b", null, 1, 10, sha, Language.NODE, List.of("README.md", "docs/setup.md", "index.js"));
+        return new Repo("a/b", null, 1, 10, sha, List.of(new Part("", Language.NODE)), List.of("README.md", "docs/setup.md", "index.js"));
     }
 
     private static void answer(String summary, String install, String run) {
