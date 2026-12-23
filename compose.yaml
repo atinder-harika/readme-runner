@@ -10,5 +10,14 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
 
+  # Runs strangers' code locally. Privileged because it runs its own Docker; no ports are open.
+  sandbox-host:
+    build: infra/sandbox-host
+    container_name: rr-sandbox-host
+    privileged: true
+    volumes:
+      - sandboxdata:/data
+
 volumes:
   pgdata:
+  sandboxdata:

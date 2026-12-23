@@ -5,6 +5,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +22,7 @@ import dev.atinder.readmerunner.repository.RunRepository;
 import dev.atinder.readmerunner.util.GitHubUrl;
 
 @RestController
+@Profile("!worker")
 @RequestMapping("/runs")
 public class RunController {
 

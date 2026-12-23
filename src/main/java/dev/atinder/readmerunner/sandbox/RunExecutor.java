@@ -1,0 +1,108 @@
+package dev.atinder.readmerunner.sandbox;
+
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+import dev.atinder.readmerunner.sandbox.Sandbox.End;
+import dev.atinder.readmerunner.sandbox.Sandbox.Network;
+import dev.atinder.readmerunner.sandbox.Sandbox.StageResult;
+
+/** Takes a repo through clone, install and run. */
+@Component
+@Profile("worker")
+public class RunExecutor {
+
+    /** failureReason is null when the repo worked. */
+    public record RunResult(String failureReason) {
+
+        public boolean succeeded() {
+            return failureReason == null;
+        }
+    }
+
+    private static final Logger log = LoggerFactory.getLogger(RunExecutor.class);
+    private static final Duration TIME_LIMIT = Duration.ofMinutes(10);
+    private static final String REPO = "/workspace/repo";
+
+    private static final Pattern NEEDS_INTERNET = Pattern.compile("ENOTFOUND|EAI_AGAIN|ENETUNREACH|UnknownHostException"
+            + "|Temporary failure in name resolution|Name or service not known|Network is unreachable");
+
+    private final Docker docker;
+
+    public RunExecutor(Docker docker) {
+        this.docker = docker;
+    }
+
+    public Sandbox open(String name) {
+        return new Sandbox(docker, name, TIME_LIMIT);
+    }
+
+    /** Removes what a crashed worker left behind and downloads the images, so runs don't pay for it. */
+    public void prepareHost() {
+        // shortcut: assumes one worker per Docker host, give each worker its own label to run more.
+        docker.run("container", "prune", "--force", "--filter", "label=" + Sandbox.LABEL);
+        docker.run("volume", "prune", "--all", "--force", "--filter", "label=" + Sandbox.LABEL);
+        pull(Language.GIT_IMAGE);
+        for (Language language : Language.values()) {
+            pull(language.image);
+        }
+    }
+
+    private void pull(String image) {
+        if (!docker.succeeds(10, "image", "inspect", image) && !docker.succeeds(600, "pull", "--quiet", image)) {
+            throw new IllegalStateException("Could not download " + image);
+        }
+    }
+
+    public RunResult execute(Sandbox sandbox, String repoUrl) {
+        StageResult clone = sandbox.stage(Language.GIT_IMAGE, Network.INSTALL, false, "/workspace",
+                Map.of("REPO_URL", repoUrl, "GIT_TERMINAL_PROMPT", "0"),
+                "mkdir home && git clone --depth 1 -- \"$REPO_URL\" repo");
+        if (!clone.ok()) {
+            return failed("Couldn't download the repo. Is it public?", clone);
+        }
+
+        StageResult files = sandbox.stage(Language.GIT_IMAGE, Network.NONE, false, REPO, Map.of(), "ls -1A | head -n 500");
+        Set<String> names = Arrays.stream(files.output().split("\n")).collect(Collectors.toSet());
+        Optional<Language> detected = Language.detect(names);
+        if (detected.isEmpty()) {
+            return failed("We support Node, Python and Java for now.", files);
+        }
+        Language language = detected.get();
+        log.info("Detected {}", language.label);
+
+        StageResult install = sandbox.stage(language.image, Network.INSTALL, false, REPO, Map.of(), language.install);
+        if (!install.ok()) {
+            return failed("Installing the " + language.label + " project failed (exit code " + install.exitCode() + ").",
+                    install);
+        }
+
+        StageResult run = sandbox.stage(language.image, Network.NONE, true, REPO, Map.of(), language.run);
+        if (run.ok()) {
+            return new RunResult(null);
+        }
+        if (NEEDS_INTERNET.matcher(run.output()).find()) {
+            return failed("Installed fine, but it needs the internet to run, and the sandbox is offline.", run);
+        }
+        return failed("It installed, but stopped with exit code " + run.exitCode() + " when we ran it.", run);
+    }
+
+    private static RunResult failed(String reason, StageResult stage) {
+        log.info("{} Last output:\n{}", reason, stage.output());
+        if (stage.end() == End.OUT_OF_TIME) {
+            return new RunResult("Reached the 10 minute sandbox limit, which saves computing power. "
+                    + "I'm kinda homeless, I need this money!");
+        }
+        return new RunResult(reason);
+    }
+}

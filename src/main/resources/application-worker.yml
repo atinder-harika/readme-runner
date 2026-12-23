@@ -1,0 +1,13 @@
+# The worker has no web server and no database login. It only talks to the API.
+spring:
+  main:
+    web-application-type: none
+  autoconfigure:
+    exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+
+worker:
+  api-url: ${API_URL:http://localhost:8080}
+
+# On a real worker host, set this to plain "docker".
+sandbox:
+  docker: ${SANDBOX_DOCKER:docker exec rr-sandbox-host docker}

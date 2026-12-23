@@ -16,4 +16,6 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
+      # The attack tests need the gVisor host.
+      - run: docker compose up -d --build --wait sandbox-host
       - run: mvn -B verify
