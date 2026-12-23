@@ -16,7 +16,8 @@ public class LogRepository {
     public record NewLine(int seq, String stage, String text) {
     }
 
-    public record Line(long id, int attempt, String stage, String text) {
+    /** at is when the line was stored, in milliseconds since 1970. */
+    public record Line(long id, int attempt, String stage, String text, long at) {
     }
 
     private final JdbcTemplate jdbc;
@@ -51,9 +52,10 @@ public class LogRepository {
 
     public List<Line> after(UUID runId, long lastId, int limit) {
         return jdbc.query("""
-                SELECT id, attempt, stage, content FROM run_logs
+                SELECT id, attempt, stage, content, created_at FROM run_logs
                 WHERE run_id = ? AND id > ? ORDER BY id LIMIT ?
-                """, (row, i) -> new Line(row.getLong(1), row.getInt(2), row.getString(3), row.getString(4)),
+                """, (row, i) -> new Line(row.getLong(1), row.getInt(2), row.getString(3), row.getString(4),
+                        row.getTimestamp(5).getTime()),
                 runId, lastId, limit);
     }
 }

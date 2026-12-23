@@ -10,9 +10,25 @@ const field = (() => {
   const RIPPLE = "01<>/{}[]$#;=+";
   let columns, rows, spinA = 0.9, spinB = 0.4, energy = 0, color = "125 255 176";
   const ripples = [];
+  const stamps = document.createElement("canvas");
+  let scale = 1, depth, light;
+
+  /** Draws every character once. Copying them is far faster than drawing text on every frame. */
+  function drawStamps() {
+    stamps.width = CELL_W * scale * SHADES.length;
+    stamps.height = CELL_H * scale;
+    const s = stamps.getContext("2d");
+    s.scale(scale, scale);
+    s.font = ctx.font;
+    s.textBaseline = "top";
+    [...SHADES].forEach((shade, i) => {
+      s.fillStyle = `rgb(${color} / ${.18 + i / (SHADES.length - 1) * .82})`;
+      s.fillText(shade, i * CELL_W, 0);
+    });
+  }
 
   function resize() {
-    const scale = Math.min(devicePixelRatio || 1, 2);
+    scale = Math.min(devicePixelRatio || 1, 2);
     canvas.width = innerWidth * scale;
     canvas.height = innerHeight * scale;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -20,6 +36,9 @@ const field = (() => {
     ctx.textBaseline = "top";
     columns = Math.ceil(innerWidth / CELL_W);
     rows = Math.ceil(innerHeight / CELL_H);
+    depth = new Float32Array(columns * rows);
+    light = new Float32Array(columns * rows);
+    drawStamps();
   }
 
   function draw(now) {
@@ -29,7 +48,8 @@ const field = (() => {
     const centerX = (wide ? (home ? .74 : .86) : .62) * columns, centerY = (home ? (wide ? .46 : .24) : .2) * rows;
     const size = Math.min(columns * CELL_W * (wide ? .42 : .7), rows * CELL_H * .85) * (home ? 1 : .55);
     const strength = home ? (wide ? 1 : .4) : .5;
-    const depth = new Float32Array(columns * rows), light = new Float32Array(columns * rows).fill(-1);
+    depth.fill(0);
+    light.fill(-1);
     const cosA = Math.cos(spinA), sinA = Math.sin(spinA), cosB = Math.cos(spinB), sinB = Math.sin(spinB);
     for (let j = 0; j < 6.28; j += .05) {
       const cosJ = Math.cos(j), sinJ = Math.sin(j), ring = cosJ + 2;
@@ -47,12 +67,14 @@ const field = (() => {
         }
       }
     }
+    ctx.globalAlpha = strength;
     for (let cell = 0; cell < light.length; cell++) {
       if (light[cell] < 0) continue;
-      const level = Math.min(1, light[cell] / 1.42);
-      ctx.fillStyle = `rgb(${color} / ${(.18 + level * .82) * strength})`;
-      ctx.fillText(SHADES[level * 11 | 0], cell % columns * CELL_W, (cell / columns | 0) * CELL_H);
+      const shade = Math.min(1, light[cell] / 1.42) * (SHADES.length - 1) | 0;
+      ctx.drawImage(stamps, shade * CELL_W * scale, 0, CELL_W * scale, CELL_H * scale,
+        cell % columns * CELL_W, (cell / columns | 0) * CELL_H, CELL_W, CELL_H);
     }
+    ctx.globalAlpha = 1;
     for (let r = ripples.length - 1; r >= 0; r--) {
       const { x, y, born, reach } = ripples[r], age = (now - born) / 900;
       if (age > 1) { ripples.splice(r, 1); continue; }
@@ -87,7 +109,7 @@ const field = (() => {
   return {
     pulse(amount = .12) { energy = Math.min(1, energy + amount); },
     ripple(x, y, reach = 14) { if (!calm && ripples.length < 12) ripples.push({ x, y, reach, born: performance.now() }); },
-    tint(rgb) { color = rgb; if (calm) draw(0); },
+    tint(rgb) { color = rgb; drawStamps(); if (calm) draw(0); },
   };
 })();
 
@@ -126,7 +148,7 @@ if (repo) {
   const STAGES = ["clone", "scan", "install", "run"];
   const SAYS = { clone: "Downloading the code", scan: "Scanning for known problems", install: "Installing", run: "Starting it" };
   const log = $("#log");
-  let stage, stageStart, attempt, commands = [], timer;
+  let stage, stageStart, lastLine, lastSeen, attempt, commands = [], readmeBroken = false, timer;
 
   // --- what it is ---
 
@@ -233,16 +255,19 @@ if (repo) {
 
   const cell = (name) => $(`[data-stage="${name}"]`);
   function clock() {
-    if (stage) cell(stage).querySelector("time").textContent = `${Math.round((performance.now() - stageStart) / 1000)}s`;
+    if (stage) cell(stage).querySelector("time").textContent = `${Math.round((lastLine - stageStart + performance.now() - lastSeen) / 1000)}s`;
   }
-  function enter(next) {
+  // Times come from the server, so an old run shows how long it really took.
+  function enter(next, at) {
+    lastLine = at;
+    lastSeen = performance.now();
     if (next === stage || !STAGES.includes(next)) return;
     clock();
     for (const name of STAGES) {
       cell(name).className = STAGES.indexOf(name) < STAGES.indexOf(next) ? "ok" : name === next ? "now" : "";
     }
     stage = next;
-    stageStart = performance.now();
+    stageStart = at;
     $("#announce").textContent = SAYS[next];
     document.title = `${SAYS[next]}: ${repo}`;
   }
@@ -250,6 +275,7 @@ if (repo) {
   function reset() {
     log.replaceChildren();
     commands = [];
+    readmeBroken = false;
     stage = undefined;
     for (const name of STAGES) { cell(name).className = ""; cell(name).querySelector("time").textContent = ""; }
   }
@@ -279,9 +305,9 @@ if (repo) {
         write(`Our machine crashed. Starting over, try ${line.attempt} of 3.`, "note");
       }
       attempt = line.attempt;
-      enter(line.stage);
+      enter(line.stage, line.at);
       write(line.text);
-      if (line.text.startsWith("The README's steps didn't work.")) commands.splice(1);
+      if (line.text.startsWith("The README's steps didn't work.")) { commands.splice(1); readmeBroken = true; }
       if (line.text.startsWith("$ ") && line.stage !== "scan") commands.push(line.text.slice(2));
       field.pulse(.05);
     });
@@ -305,7 +331,9 @@ if (repo) {
     const verdict = $("#verdict");
     verdict.classList.toggle("failed", !works);
     verdict.querySelector("h2").textContent = works ? "It runs." : "No luck.";
-    verdict.querySelector(".reason").textContent = works ? "We downloaded it, installed it and started it, and it worked." : failureReason;
+    verdict.querySelector(".reason").textContent = !works ? failureReason
+      : readmeBroken ? "It works, but not by following the README. Those steps failed, so we used the usual ones."
+      : "We downloaded it, installed it and started it, and it worked.";
     verdict.querySelector(".steps").hidden = !works;
     if (works) {
       const [clone, ...rest] = commands;

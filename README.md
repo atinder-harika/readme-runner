@@ -2,7 +2,7 @@
 
 Paste a public GitHub repo, and README Runner tries to get it running in a safe sandbox, then tells you exactly what worked and what didn't.
 
-> **Status: planning.** There's no working code yet. Everything below describes what's being built. Follow the progress in the [build plan](docs/BUILD_PLAN.md).
+> **Status: works locally, not hosted yet.** The reasons behind each part are in [NOTES.md](NOTES.md).
 
 Demo: coming with the first working version.
 
@@ -43,7 +43,15 @@ The reasons behind each choice are in the [build plan](docs/BUILD_PLAN.md#stack-
 
 ## Run it locally
 
-Not available yet. Setup steps will be added with the first milestone.
+You need Java 25, Maven and Docker.
+
+1. Copy `.env.example` to `.env` and set `WORKER_TOKEN` to any long random text.
+2. Start the database and the sandbox host: `docker compose up -d --build --wait`
+3. Start the site: `mvn spring-boot:run`
+4. In a second terminal, start the worker: `mvn spring-boot:run -Dspring-boot.run.profiles=worker`
+5. Open http://localhost:8080
+
+The worker downloads its container images the first time it starts, so give it a few minutes.
 
 ## Limitations
 

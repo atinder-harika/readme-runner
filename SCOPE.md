@@ -9,7 +9,7 @@ A non-technical person pastes a public GitHub URL into a web page and learns whe
 1. Paste the URL.
 2. The URL and repo size are checked and a run is queued.
 3. A worker claims the run and clones the repo into a sandbox.
-4. The code is scanned. A serious finding ends the run.
+4. The code is scanned. Findings are shown and never end the run, because most repos have some and the sandbox contains the code either way.
 5. AI reads the README and proposes steps. The steps are validated.
 6. Steps run under limits while logs stream to the page.
 7. A check decides the result: tests pass or the app answers on its port.
@@ -36,9 +36,11 @@ Looks like a terminal window: a banner with the logo when logs start, then color
 | Table | Columns |
 |---|---|
 | `runs` | `id`, `repo_url`, `commit_sha`, `status`, `failure_reason`, `attempt`, `worker_id`, `lease_until`, `created_at`, `started_at`, `finished_at` |
-| `run_steps` | `id`, `run_id`, `position`, `command`, `status`, `exit_code`, `started_at`, `finished_at` |
-| `run_logs` | `id`, `run_id`, `content`, `created_at` |
+| `run_logs` | `id`, `run_id`, `attempt`, `seq`, `stage`, `content`, `created_at` |
+| `plans` | `repo_url`, `commit_sha`, `summary`, `install`, `run`, `created_at` |
 | `findings` | `id`, `run_id`, `tool`, `severity`, `description` |
+
+There is no `run_steps` table: the steps are the log lines that start with `$`.
 
 ## Statuses
 | From | To | When |
@@ -57,6 +59,8 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 | `GET /` | The web page |
 | `POST /runs` `{repoUrl}` | `202` with the run id. `400` for a bad URL or oversized repo, `429` over the rate limit |
 | `GET /runs/{id}` | Status, steps, findings. `404` if unknown |
+| `GET /repos/{owner}/{repo}` | Facts from GitHub. `404` if missing or private |
+| `GET /repos/{owner}/{repo}/plan` | Summary and steps from the README. `204` if there is no plan |
 | `GET /runs/{id}/logs` | Log stream (SSE). `404` if unknown |
 | `GET /{owner}/{repo}` | The page for that repo. Opening it never starts a run; a click does (`POST /runs`). Opening fetches repo stats and asks Gemini for a plan in advance. The plan is cached per repo and commit, and capped per visitor per day. Nothing runs until the click. |
 | `POST /internal/jobs/claim` | Worker takes the next job, with `SKIP LOCKED`. `204` if none |
@@ -77,7 +81,8 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 
 ## Scanning and AI
 - OSV-Scanner for vulnerable dependencies, gitleaks for committed secrets. A scan is not a guarantee of safety.
-- Gemini Flash-Lite, model name in configuration. At most 10 steps, allowlisted commands only.
+- Gemini Flash-Lite, model name in configuration. At most 10 steps, allowlisted commands only. If the README's steps fail, the usual steps for the language are tried, and the page says so.
+- Limits: 20 runs and 20 plans per visitor per day, 300 plans per day in total.
 
 ## Tests
 - Two workers never claim the same run.

@@ -34,7 +34,7 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
 
 .bar { display: flex; justify-content: space-between; align-items: baseline; padding: 1.25rem clamp(1rem, 4vw, 4rem); }
 .mark { font-weight: 700; text-decoration: none; }
-.who { color: var(--dim); }
+.who { color: var(--dim); background: var(--tube); padding: 0 .4em; }
 
 button { font: 700 1rem/1 "Sometype Mono", monospace; color: var(--tube); background: var(--phosphor); border: 0; border-radius: 2px; padding: .95em 1.4em; cursor: pointer; transition: background .2s var(--ease), transform .2s var(--ease); }
 button:hover { background: var(--amber); }
