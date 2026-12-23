@@ -2,9 +2,11 @@
 
 Paste a public GitHub repo and watch it download, install and run in a sandbox, live. At the end you get a plain answer: it runs, or the step that failed and why.
 
-> **Status:** works locally, in CI and on AWS. The live site is only up for demos, because servers cost money even when nobody visits.
+[![Watch the demo video: README Runner](docs/demo.jpg)](https://youtu.be/CmgtXge6deo)
 
-Demo video: coming soon.
+**[Watch the 2 minute demo](https://youtu.be/CmgtXge6deo)**
+
+> **Status:** works locally, in CI and on AWS. The live site is only up for demos, because servers cost money even when nobody visits.
 
 ## Why
 
