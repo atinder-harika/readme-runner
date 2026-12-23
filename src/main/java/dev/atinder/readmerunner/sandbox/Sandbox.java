@@ -93,6 +93,10 @@ public class Sandbox implements AutoCloseable {
             }
             reader.join(Duration.ofSeconds(5));
             synchronized (output) {
+                if (end == End.EXITED && process.exitValue() == 125) {
+                    // 125 means docker couldn't start the container, so nothing in the repo ran.
+                    throw new IllegalStateException("The sandbox didn't start: " + output);
+                }
                 return new StageResult(end, end == End.EXITED ? process.exitValue() : -1, output.toString());
             }
         } catch (InterruptedException e) {
@@ -134,7 +138,7 @@ public class Sandbox implements AutoCloseable {
     /** Repeats, because the container may not exist yet when the first removal runs. */
     private void stop(Process process) throws InterruptedException {
         for (int i = 0; i < 10; i++) {
-            docker.succeeds(30, "rm", "--force", name);
+            docker.succeeds(30, "rm", "--force", "--volumes", name);
             if (process.waitFor(2, TimeUnit.SECONDS)) {
                 return;
             }
@@ -162,7 +166,7 @@ public class Sandbox implements AutoCloseable {
 
     @Override
     public void close() {
-        docker.succeeds(30, "rm", "--force", name);
+        docker.succeeds(30, "rm", "--force", "--volumes", name);
         docker.succeeds(30, "volume", "rm", "--force", name);
     }
 }

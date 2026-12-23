@@ -1,6 +1,7 @@
 package dev.atinder.readmerunner.sandbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.Map;
@@ -128,7 +129,8 @@ class SandboxAttackTest {
 
     @Test
     void noSecretsInside() {
-        assertThat(run("env").output()).doesNotContainIgnoringCase("token", "password", "secret", "api_key", "aws_");
+        assertThat(run("env").output()).contains("HOME=/workspace/home")
+                .doesNotContainIgnoringCase("token", "password", "secret", "api_key", "aws_");
     }
 
     @Test
@@ -139,6 +141,25 @@ class SandboxAttackTest {
             assertThat(result.end()).isEqualTo(End.OUT_OF_TIME);
             assertThat(result.output().length()).isLessThanOrEqualTo(8_000);
         }
+    }
+
+    @Test
+    void aSandboxThatCannotStartIsAnErrorNotAFailedRepo() {
+        assertThatThrownBy(() -> sandbox.stage("no-such-image", Network.NONE, false, "/workspace", Map.of(), "true"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("didn't start");
+    }
+
+    @Test
+    void preparingTheHostRemovesWhatACrashedWorkerLeft() throws Exception {
+        Thread.ofVirtual().start(() -> run("sleep 50"));
+        while (!docker.succeeds(10, "container", "inspect", name)) {
+            Thread.sleep(200);
+        }
+
+        new RunExecutor(docker).removeLeftovers();
+
+        assertThat(docker.succeeds(10, "container", "inspect", name)).isFalse();
+        assertThat(docker.succeeds(10, "volume", "inspect", name)).isFalse();
     }
 
     @Test

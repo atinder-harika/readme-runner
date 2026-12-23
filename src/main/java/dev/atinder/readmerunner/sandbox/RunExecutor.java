@@ -47,14 +47,23 @@ public class RunExecutor {
         return new Sandbox(docker, name, TIME_LIMIT);
     }
 
-    /** Removes what a crashed worker left behind and downloads the images, so runs don't pay for it. */
+    /** Cleans up and downloads the images first, so runs don't spend their time limit on it. */
     public void prepareHost() {
-        // shortcut: assumes one worker per Docker host, give each worker its own label to run more.
-        docker.run("container", "prune", "--force", "--filter", "label=" + Sandbox.LABEL);
-        docker.run("volume", "prune", "--all", "--force", "--filter", "label=" + Sandbox.LABEL);
+        removeLeftovers();
         pull(Language.GIT_IMAGE);
         for (Language language : Language.values()) {
             pull(language.image);
+        }
+    }
+
+    /** Stops containers a crashed worker left running, and deletes their files. */
+    void removeLeftovers() {
+        // shortcut: assumes one worker per Docker host, give each worker its own label to run more.
+        for (String container : docker.lines("ps", "--all", "--quiet", "--filter", "label=" + Sandbox.LABEL)) {
+            docker.run("rm", "--force", "--volumes", container);
+        }
+        for (String volume : docker.lines("volume", "ls", "--quiet", "--filter", "label=" + Sandbox.LABEL)) {
+            docker.run("volume", "rm", "--force", volume);
         }
     }
 

@@ -14,7 +14,8 @@ mkdir -p /var/lib/docker
 mount -o loop,pquota "$image" /var/lib/docker
 
 rm -f /var/run/docker.pid /var/run/docker/containerd/containerd.pid
-dockerd --host unix:///var/run/docker.sock &
+# "dind" is Docker's own wrapper. It makes CPU, memory and process limits work inside a container.
+dind dockerd --host unix:///var/run/docker.sock &
 until docker info >/dev/null 2>&1; do sleep 1; done
 setup-network.sh
 touch /ready

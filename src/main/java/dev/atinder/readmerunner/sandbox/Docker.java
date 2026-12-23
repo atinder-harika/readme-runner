@@ -2,6 +2,7 @@ package dev.atinder.readmerunner.sandbox;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +42,23 @@ public class Docker {
         }
     }
 
+    /** Returns what a short docker command prints, one entry per line. */
+    List<String> lines(String... args) {
+        Process process = start(List.of(args));
+        try (var out = process.inputReader()) {
+            List<String> lines = out.readAllLines();
+            if (process.waitFor() != 0) {
+                throw new IllegalStateException("docker " + String.join(" ", args) + " failed: " + lines);
+            }
+            return lines;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted", e);
+        }
+    }
+
     boolean succeeds(int timeoutSeconds, String... args) {
         Process process = start(List.of(args));
         Thread.ofVirtual().start(() -> discard(process.getInputStream()));
@@ -59,7 +77,7 @@ public class Docker {
 
     private static void discard(InputStream in) {
         try (in) {
-            in.transferTo(java.io.OutputStream.nullOutputStream());
+            in.transferTo(OutputStream.nullOutputStream());
         } catch (IOException e) {
             // The process was killed, so there is nothing left to read.
         }
