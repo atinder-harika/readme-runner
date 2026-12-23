@@ -118,7 +118,7 @@ addEventListener("pointerdown", (e) => field.ripple(e.clientX, e.clientY, 20));
 async function ask(url, options) {
   const response = await fetch(url, options).catch(() => { throw new Error("Can't reach the server. Check your connection and try again."); });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || "Something went wrong on our side. Try again.");
+  if (!response.ok) throw Object.assign(new Error(body.detail || "Something went wrong on our side. Try again."), { status: response.status });
   return body;
 }
 
@@ -375,13 +375,15 @@ if (repo) {
     try {
       const { id } = await ask("/runs", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Proves that the click came from this page. Only our own pages can read this cookie.
+        headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "" },
         body: JSON.stringify({ repoUrl: `https://github.com/${repo}` }),
       });
       history.replaceState(null, "", `?run=${id}`);
       field.pulse(1);
       watch(id);
     } catch (e) {
+      if (e.status === 401) { location.assign(`/${repo}/sign-in`); return; }
       $("#verdict").hidden = true;
       log.hidden = true;
       $("#ready").hidden = false;

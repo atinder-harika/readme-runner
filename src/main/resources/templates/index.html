@@ -23,7 +23,11 @@
 
 <header class="bar">
   <a class="mark" href="/">README RUNNER</a>
-  <p class="who">guest@sandbox</p>
+  <div class="who">
+    <span th:text="${user ?: 'guest'} + '@sandbox'">guest@sandbox</span>
+    <a th:if="${mustSignIn}" th:href="${repo} ? '/' + ${repo} + '/sign-in' : '/sign-in'">Sign in</a>
+    <form th:if="${user}" th:action="@{/logout}" method="post"><button>Sign out</button></form>
+  </div>
 </header>
 
 <main th:if="${repo == null}" class="home">
@@ -85,7 +89,7 @@
   <div class="desk">
     <section class="screen" aria-label="Live output">
       <div id="ready" class="ready">
-        <button type="button" id="start">Run this repo</button>
+        <button type="button" id="start" th:text="${mustSignIn} ? 'Sign in with GitHub to run it' : 'Run this repo'">Run this repo</button>
         <div id="plan" class="plan" hidden>
           <p></p>
           <div hidden>
@@ -93,6 +97,7 @@
             <pre></pre>
           </div>
         </div>
+        <p th:if="${mustSignIn}">We only see your public GitHub profile, and can't change anything.</p>
         <p>It runs on our machine, locked in a sandbox. Nothing touches your computer.</p>
         <p id="start-error" class="error" role="alert"></p>
       </div>

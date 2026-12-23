@@ -1,5 +1,6 @@
 package dev.atinder.readmerunner.controller;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -75,7 +76,8 @@ public class RunController {
         if (repo.sizeKb() > MAX_SIZE_KB) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That repo is over 500 MB, which is too big for us");
         }
-        limit.use("run", http.getRemoteAddr(), RUNS_PER_DAY);
+        Principal user = http.getUserPrincipal();
+        limit.use("run", user == null ? http.getRemoteAddr() : "GitHub user " + user.getName(), RUNS_PER_DAY);
         return new StartResponse(runs.save(new Run(repo.url(), repo.sha())).getId());
     }
 
