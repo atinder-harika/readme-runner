@@ -27,7 +27,7 @@ variable "run_servers" {
 }
 
 variable "open_to_public" {
-  description = "Lets anyone open the site. Keep it off until visitors have to log in."
+  description = "Lets anyone open the site. Starting a run needs a GitHub login."
   type        = bool
   default     = false
 }

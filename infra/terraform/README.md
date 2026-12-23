@@ -4,7 +4,7 @@ Two servers and a database in us-east-2. **Nothing that costs money is created b
 
 | Always created, free | Only with `run_servers=true`, costs money |
 |---|---|
-| Network, firewall rules, permissions, empty places for the keys | Site server, worker server, their public IPs, PostgreSQL |
+| Network, firewall rules, permissions, places for the keys | Site server, worker server, their public IPs, PostgreSQL |
 
 ## Cost
 
@@ -22,25 +22,33 @@ Prices from the AWS price list for us-east-2 on 2026-12-23, for 730 hours a mont
 
 Downloads by visitors come on top, but they are small. With `worker_type=t3.small` the total is $58.04, but 2 GB only fits small repos with one part.
 
-## Use it
+The price is per hour because AWS rents out whole servers: they cost the same busy or idle. So the site is only up when someone needs to see it. A three hour demo costs about $0.46.
 
-Sign in with `aws login`. Terraform needs the login as variables, in PowerShell:
+## Before the first time
+
+1. Install the AWS CLI and Terraform, then sign in with `aws login`.
+2. Push to `main`. CI then puts the images on ghcr.io, and they must be public there.
+3. Make a GitHub OAuth app at https://github.com/settings/developers with the callback URL `https://githubcheck.atinder.dev/login/oauth2/code/github`.
+4. Set the real keys: `worker-token`, `github-client-id`, `github-client-secret`, `github-token` and `gemini-api-key`. Terraform never reads or stores them:
 
 ```powershell
-aws configure export-credentials --format powershell | Invoke-Expression
+aws ssm put-parameter --region us-east-2 --overwrite --type SecureString --name /readme-runner/github-client-id --value (Read-Host)
 ```
 
-1. `terraform init`, then `terraform plan`. It should say that nothing changes.
-2. Set the real keys. Terraform never reads or stores them:
-   `aws ssm put-parameter --overwrite --type SecureString --name /readme-runner/worker-token --value (Read-Host)`.
-   Do the same for `github-token` and `gemini-api-key`.
-3. Start it: `terraform apply -var run_servers=true`
-4. Look at the site while it's closed to the public (needs the Session Manager plugin):
-   `aws ssm start-session --target <site_id> --document-name AWS-StartPortForwardingSession --parameters portNumber=8080,localPortNumber=8081`,
-   then http://localhost:8081
-5. To open it, point the domain at `site_ip` and add `-var open_to_public=true`. Only do this once visitors have to log in.
-6. **Stop paying:** `terraform apply`. Without the variable, the servers and the database are deleted, with all runs in it.
+## Put it live, and take it down
 
-The servers download their images from ghcr.io, where CI puts them on every push to `main`. The images must be public there.
+```powershell
+infra\terraform\live.ps1 up
+```
+
+Read what Terraform wants to create and type `yes`. Then point the domain at the address it prints, which is new every time.
+
+```powershell
+infra\terraform\live.ps1 down
+```
+
+This deletes the servers and the database, with all runs in it. The free parts and the keys stay, so the next `up` needs no setup.
+
+To see the site without opening it to the public, use `terraform apply -var run_servers=true` and AWS Session Manager.
 
 The state is a file on one computer. Losing `terraform.tfstate` means Terraform forgets what it created.

@@ -1,7 +1,8 @@
 # Each server has its own role, so a worker that gets taken over can't read the site's keys.
 locals {
   can_read = {
-    site   = ["worker-token", "github-token", "gemini-api-key", "database-password"]
+    site = ["worker-token", "github-token", "gemini-api-key", "github-client-id", "github-client-secret",
+    "database-password"]
     worker = ["worker-token"]
   }
 }

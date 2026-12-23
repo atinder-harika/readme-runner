@@ -76,7 +76,7 @@ class LoginTest {
 
     @Test
     void signingInLeadsBackToTheRepoAndAllowsRuns() {
-        when(github.find("a", "b")).thenReturn(new Repo("a/b", "https://github.com/a/b", null, 1, 1, "sha",
+        when(github.find("a", "b")).thenReturn(new Repo("a/b", null, 1, 1, "sha",
                 List.of(new Part("", Language.NODE)), List.of()));
         MockHttpSession session = signIn();
 
@@ -118,7 +118,8 @@ class LoginTest {
 
     private MockHttpSession signIn() {
         MockHttpSession session = new MockHttpSession();
-        MvcTestResult asked = mvc.get().uri("/a/b/sign-in").session(session).exchange();
+        MvcTestResult asked = mvc.get().uri("/a/b/sign-in").accept(MediaType.TEXT_HTML).session(session)
+                .exchange();
         MvcTestResult sent = mvc.get().uri(path(asked.getResponse().getRedirectedUrl())).session(session).exchange();
         var toGitHub = UriComponentsBuilder.fromUriString(sent.getResponse().getRedirectedUrl()).build();
         assertThat(toGitHub.getPath()).isEqualTo("/login/oauth/authorize");

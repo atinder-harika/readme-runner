@@ -11,12 +11,18 @@ key() {
 }
 worker_token=$(key worker-token)
 [ -n "$worker_token" ] || { echo "Set /readme-runner/worker-token first"; exit 1; }
+login_id=$(key github-client-id)
+login_secret=$(key github-client-secret)
+# Without these the site has no login, and anyone could start runs.
+[ -n "$login_id" ] && [ -n "$login_secret" ] || { echo "Set /readme-runner/github-client-id and -secret first"; exit 1; }
 
 umask 077
 cat > /etc/readme-runner.env <<END
 WORKER_TOKEN=$worker_token
 GITHUB_TOKEN=$(key github-token)
 GEMINI_API_KEY=$(key gemini-api-key)
+GITHUB_CLIENT_ID=$login_id
+GITHUB_CLIENT_SECRET=$login_secret
 SPRING_DATASOURCE_URL=jdbc:postgresql://${database}:5432/readmerunner?sslmode=require
 SPRING_DATASOURCE_PASSWORD=$(key database-password)
 SITE_URL=https://${domain}

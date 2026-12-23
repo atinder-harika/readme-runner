@@ -10,7 +10,14 @@ One entry per feature: why it exists, how it works, and what it costs.
 ## Sandbox
 - **Why:** we run strangers' code.
 - **How:** clone, scan, install and run each get a new gVisor container with fixed limits. Clone, the dependency scan and install have network, only through a proxy with a list of approved sites. The secret scan and run have none.
+- **Limits:** 1 CPU and 1 GB of memory for each part, 512 processes, 5 GB of disk, and 10 minutes for the whole run. No root user, no Linux capabilities, and only the project folder is writable.
 - **Trade-off:** gVisor is slower than plain Docker, and apps that need the internet can't fully run.
+
+## GitHub login
+- **Why:** each run costs us computing power, and an address can be shared or changed. A GitHub account is harder to fake.
+- **How:** Spring Security sends the visitor to GitHub and back to the same repo page. We ask for no permissions, so we only see the public profile. Only starting a run needs the login. The daily limit counts by GitHub account. Nothing about the visitor is saved in the database.
+- **Safety:** starting a run also needs a token that only our own page can read, so another website can't start runs in a visitor's name.
+- **Trade-off:** logins are kept in memory, so a restart signs everyone out, and a second site server would need a shared store. Without the login settings the login is off, which is easy for local use. On AWS the site refuses to start without them.
 
 ## Live logs
 - **Why:** watching it happen is the product.
@@ -61,4 +68,16 @@ One entry per feature: why it exists, how it works, and what it costs.
 - **How:** free parts always exist. Servers, public IPs and the database only exist with `run_servers=true`. A test plans against a pretend AWS in CI and fails if anything paid is created by default.
 - **Safety:** the worker has its own role that can read one key, its own token. AWS's ready-made policy for remote access would have let it read every key, so the permissions are written out instead. No SSH port is open, and nobody can connect to the worker.
 - **Keys:** Terraform only creates placeholders. The real values are set by hand and never reach the code or the state file.
+- **Why it isn't always on:** AWS rents servers by the hour, busy or idle, about $113 a month here. `live.ps1 up` and `live.ps1 down` create and delete them, so a demo costs cents.
+- **Why not a server per run:** Lambda and Fargate don't allow the privileged container that the sandbox host needs. Starting an EC2 server for each run would work, but visitors would wait minutes, and the site and the database would still cost about $34 a month.
 - **Trade-off:** servers have public IPs instead of a NAT gateway, which would cost about $33 a month more. The state is a local file, so only one person can apply.
+
+## Choices we made early
+| Choice | Why | Not chosen |
+|---|---|---|
+| PostgreSQL as the queue | One system, with a lease for each run | Kafka: no lease per message, and a slow run would block the ones behind it |
+| Docker with gVisor | Strangers' code needs more than plain Docker | Firecracker: needs access to the processor's virtualization |
+| Server-sent events | Logs only flow one way, and browsers reconnect by themselves | WebSockets: useful once visitors can type into a sandbox |
+| One codebase, two programs | The site and the worker share code but not rights | Two repos |
+| The worker calls the API | A hacked worker has no database login | Direct database access: less code |
+| Thymeleaf and plain JavaScript | One page, and text is escaped by default | A JavaScript framework |

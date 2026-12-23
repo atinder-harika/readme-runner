@@ -1,45 +1,40 @@
 # README Runner
 
-Paste a public GitHub repo, and README Runner tries to get it running in a safe sandbox, then tells you exactly what worked and what didn't.
+Paste a public GitHub repo and watch it download, install and run in a sandbox, live. At the end you get a plain answer: it runs, or the step that failed and why.
 
-> **Status: works locally, not hosted yet.** The reasons behind each part are in [NOTES.md](NOTES.md).
+> **Status:** works locally and in CI. The AWS setup is ready, but the site isn't up all the time, because servers cost money even when nobody visits.
 
-Demo: coming with the first working version.
+Demo video: coming soon.
 
 ## Why
 
-Most README setup instructions are written for people who already know the tools, and many quietly go out of date. Non-technical people get stuck at step one, and maintainers rarely find out their setup steps are broken.
+Setup instructions are written for people who already know the tools, and many are out of date. People who don't code get stuck at step one.
 
-## How it will work
+## How it works
 
 ```mermaid
 flowchart LR
-    U[User] -->|repo URL| API[Spring Boot API]
-    API --> DB[(PostgreSQL)]
-    W[Worker] -->|claims jobs| API
-    W --> S[Sandboxed container]
-    W -->|asks for a setup plan| LLM[LLM provider]
-    W -->|streams logs| API
-    API -->|live logs and result| U
+    U[Browser] -->|repo link| S[Site and API]
+    S -->|live logs| U
+    S <--> DB[(PostgreSQL)]
+    S <-->|run events| K[Kafka]
+    S -->|README in, steps out| G[Gemini]
+    W[Worker] -->|asks for runs, sends logs| S
+    W --> B[gVisor sandbox]
+    B -->|approved sites only| N[GitHub and packages]
 ```
 
-1. The API checks the repo URL and queues a run in PostgreSQL.
-2. A worker on a separate machine claims the run and clones the repo into a throwaway sandbox.
-3. An LLM reads the README and proposes setup steps as structured data.
-4. The steps run inside the sandbox with strict CPU, memory, time and network limits.
-5. Logs stream back live, and the run ends with a clear result: it worked, or the exact step that failed and why.
+1. You sign in with GitHub and start a run. The site puts it in a queue in PostgreSQL.
+2. A worker takes the run. If the worker crashes, another try starts by itself, up to 3 in total.
+3. The repo is downloaded, scanned, installed and started. Each stage gets a new gVisor container with limits on memory, processes, disk and time.
+4. Gemini suggests commands from the README. Only known, simple commands are accepted. If they fail, the usual steps for the language are tried.
+5. Every log line goes to your browser as it happens. Every status change goes through Kafka into a history.
 
-The AI only suggests steps. The hard part is the backend: running untrusted code safely, and keeping jobs reliable when things go wrong.
+The reasons and trade-offs behind each part are in [NOTES.md](NOTES.md).
 
-## Tech stack (planned)
+## Built with
 
-- **Backend:** Java, Spring Boot, PostgreSQL, Flyway
-- **Sandbox:** Docker with gVisor
-- **Cloud:** AWS, managed with Terraform
-- **Testing:** JUnit, Testcontainers
-- **CI:** GitHub Actions
-
-The reasons behind each choice are in the [build plan](docs/BUILD_PLAN.md#stack-decisions).
+Java 25, Spring Boot 4, PostgreSQL, Kafka, Docker with gVisor, Kubernetes, Terraform for AWS, GitHub Actions, JUnit and Testcontainers.
 
 ## Run it locally
 
@@ -51,7 +46,7 @@ You need Java 25, Maven and Docker.
 4. In a second terminal, start the worker: `mvn spring-boot:run -Dspring-boot.run.profiles=worker`
 5. Open http://localhost:8080
 
-The worker downloads its container images the first time it starts, so give it a few minutes.
+The worker downloads its container images the first time it starts, so give it a few minutes. Without the GitHub login settings in `.env`, runs need no login.
 
 ### In Kubernetes
 
@@ -61,14 +56,16 @@ You also need [kind](https://kind.sigs.k8s.io) and kubectl. This uses the same `
 2. Open the site: `kubectl --context kind-readme-runner -n readme-runner port-forward service/site 8090:8080`, then http://localhost:8090
 3. Delete it again: `kind delete cluster --name readme-runner`
 
-## Limitations
+### On AWS
 
-Planned for the first version:
+One command puts it live and one takes it down. See [infra/terraform](infra/terraform/README.md).
 
-- Public GitHub repos only
-- Node, Python and Java projects, with at most 3 parts such as a backend and a frontend
-- No desktop apps, GPU workloads or projects that need paid API keys
-- Won't be open to the public until the sandbox has been tested
+## Limits
+
+- Public GitHub repos up to 500 MB, in Node, Python or Java, with at most 3 parts such as a backend and a frontend
+- 10 minutes for a run, and 20 runs a day for each visitor
+- PostgreSQL is the only database a repo can get
+- The sandbox is offline while the repo runs, so apps that need the internet or an API key can't fully work
 
 ## Contributing
 
