@@ -13,3 +13,4 @@ plugins.gradle.org
 plugins-artifacts.gradle.org
 services.gradle.org
 downloads.gradle.org
+api.osv.dev

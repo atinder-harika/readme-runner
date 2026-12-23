@@ -74,6 +74,11 @@
       <pre tabindex="0"></pre>
       <button type="button" id="copy">Copy commands</button>
     </div>
+    <details id="findings" hidden>
+      <summary></summary>
+      <ul></ul>
+      <p>A scan can miss things, so this is no promise that the code is safe.</p>
+    </details>
     <p class="again"><button type="button" id="rerun">Run it again</button> <a href="/">Try another repo</a></p>
   </section>
 
@@ -81,6 +86,13 @@
     <section class="screen" aria-label="Live output">
       <div id="ready" class="ready">
         <button type="button" id="start">Run this repo</button>
+        <div id="plan" class="plan" hidden>
+          <p></p>
+          <div hidden>
+            <h2>What the README says to do</h2>
+            <pre></pre>
+          </div>
+        </div>
         <p>It runs on our machine, locked in a sandbox. Nothing touches your computer.</p>
         <p id="start-error" class="error" role="alert"></p>
       </div>

@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.context.annotation.Profile;
@@ -20,10 +21,14 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import dev.atinder.readmerunner.entity.RunStatus;
+import dev.atinder.readmerunner.entity.Run;
+import dev.atinder.readmerunner.repository.FindingRepository.Finding;
 import dev.atinder.readmerunner.repository.LogRepository;
 import dev.atinder.readmerunner.repository.LogRepository.NewLine;
+import dev.atinder.readmerunner.repository.PlanRepository;
+import dev.atinder.readmerunner.repository.PlanRepository.Plan;
 import dev.atinder.readmerunner.repository.RunRepository;
+import dev.atinder.readmerunner.service.RunFinisher;
 
 /** What workers call. WorkerTokenInterceptor checks the token first. */
 @RestController
@@ -34,7 +39,8 @@ public class WorkerController {
     record ClaimRequest(@NotBlank String workerId) {
     }
 
-    record ClaimResponse(UUID id, String repoUrl, String commitSha, int attempt) {
+    record ClaimResponse(UUID id, String repoUrl, String commitSha, int attempt, List<String> install,
+            String run) {
     }
 
     record HeartbeatRequest(@NotBlank String workerId, @NotNull Integer attempt) {
@@ -47,8 +53,12 @@ public class WorkerController {
             @NotNull @Size(max = 500) List<@Valid LogLine> lines) {
     }
 
+    record NewFinding(@NotBlank String tool, @Pattern(regexp = "LOW|MEDIUM|HIGH|CRITICAL") @NotNull String severity,
+            @NotBlank @Size(max = 1_000) String description) {
+    }
+
     record CompleteRequest(@NotBlank String workerId, @NotNull Integer attempt, @NotNull Boolean succeeded,
-            String failureReason) {
+            String failureReason, @Size(max = 100) List<@Valid NewFinding> findings) {
 
         @AssertTrue(message = "a failed run needs a failureReason")
         boolean isReasonGivenWhenFailed() {
@@ -58,23 +68,33 @@ public class WorkerController {
 
     private final RunRepository runs;
     private final LogRepository logs;
+    private final PlanRepository plans;
+    private final RunFinisher finisher;
 
-    public WorkerController(RunRepository runs, LogRepository logs) {
+    public WorkerController(RunRepository runs, LogRepository logs, PlanRepository plans, RunFinisher finisher) {
         this.runs = runs;
         this.logs = logs;
+        this.plans = plans;
+        this.finisher = finisher;
     }
 
     @PostMapping("/jobs/claim")
     ResponseEntity<ClaimResponse> claim(@Valid @RequestBody ClaimRequest request) {
         return runs.claim(request.workerId())
-                .map(run -> ResponseEntity.ok(new ClaimResponse(run.getId(), run.getRepoUrl(), run.getCommitSha(), run.getAttempt())))
+                .map(run -> ResponseEntity.ok(withPlan(run)))
                 .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    private ClaimResponse withPlan(Run run) {
+        Plan plan = plans.find(run.getRepoUrl(), run.getCommitSha()).orElse(new Plan("", List.of(), null));
+        return new ClaimResponse(run.getId(), run.getRepoUrl(), run.getCommitSha(), run.getAttempt(), plan.install(),
+                plan.run());
     }
 
     @PostMapping("/runs/{id}/heartbeat")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void heartbeat(@PathVariable UUID id, @Valid @RequestBody HeartbeatRequest request) {
-        requireOwned(runs.heartbeat(id, request.workerId(), request.attempt()));
+        requireOwned(runs.heartbeat(id, request.workerId(), request.attempt()) > 0);
     }
 
     @PostMapping("/runs/{id}/logs")
@@ -82,19 +102,20 @@ public class WorkerController {
     void logs(@PathVariable UUID id, @Valid @RequestBody LogsRequest request) {
         List<NewLine> lines = request.lines().stream()
                 .map(line -> new NewLine(line.seq(), line.stage(), line.text())).toList();
-        requireOwned(logs.add(id, request.workerId(), request.attempt(), lines) ? 1 : 0);
+        requireOwned(logs.add(id, request.workerId(), request.attempt(), lines));
     }
 
     @PostMapping("/runs/{id}/complete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void complete(@PathVariable UUID id, @Valid @RequestBody CompleteRequest request) {
-        RunStatus status = request.succeeded() ? RunStatus.SUCCEEDED : RunStatus.FAILED;
         String reason = request.succeeded() ? null : request.failureReason();
-        requireOwned(runs.finish(id, request.workerId(), request.attempt(), status.name(), reason));
+        List<Finding> found = request.findings() == null ? List.of() : request.findings().stream()
+                .map(f -> new Finding(f.tool(), f.severity(), f.description())).toList();
+        requireOwned(finisher.finish(id, request.workerId(), request.attempt(), reason, found));
     }
 
-    private static void requireOwned(int rowsChanged) {
-        if (rowsChanged == 0) {
+    private static void requireOwned(boolean owned) {
+        if (!owned) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This worker no longer owns the run");
         }
     }

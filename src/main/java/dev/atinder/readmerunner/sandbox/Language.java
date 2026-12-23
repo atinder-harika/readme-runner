@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Order matters: the first match wins, the same way Railway's Railpack does it. */
 public enum Language {
@@ -26,7 +27,6 @@ public enum Language {
             else show .venv/bin/pip install .
             fi
             """, """
-            export PYTHONUNBUFFERED=1
             [ -f manage.py ] && start .venv/bin/python manage.py runserver 8000
             for f in main app server run; do
               [ -f $f.py ] || continue
@@ -68,6 +68,16 @@ public enum Language {
         this.files = files;
         this.install = HELPERS + install;
         this.run = HELPERS + run;
+    }
+
+    /** The same as install, but with the README's commands. */
+    String installWith(List<String> steps) {
+        String setup = this == PYTHON ? "show python -m venv .venv\nshow . .venv/bin/activate\n" : "";
+        return HELPERS + "set -e\n" + setup + steps.stream().map(step -> "show " + step + "\n").collect(Collectors.joining());
+    }
+
+    String runWith(String step) {
+        return HELPERS + (this == PYTHON ? ". .venv/bin/activate\n" : "") + "start " + step + "\n";
     }
 
     public String label() {

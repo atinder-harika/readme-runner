@@ -1,12 +1,17 @@
 package dev.atinder.readmerunner.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import dev.atinder.readmerunner.repository.PlanRepository.Plan;
 import dev.atinder.readmerunner.service.GitHubClient;
 import dev.atinder.readmerunner.service.GitHubClient.Repo;
+import dev.atinder.readmerunner.service.Planner;
 
 @RestController
 @Profile("!worker")
@@ -18,9 +23,18 @@ public class RepoController {
     }
 
     private final GitHubClient github;
+    private final Planner planner;
 
-    public RepoController(GitHubClient github) {
+    public RepoController(GitHubClient github, Planner planner) {
         this.github = github;
+        this.planner = planner;
+    }
+
+    /** Separate from the facts, because the first answer for a repo takes a few seconds. 204 when there's no plan. */
+    @GetMapping("/repos/{owner}/{name}/plan")
+    ResponseEntity<Plan> plan(@PathVariable String owner, @PathVariable String name, HttpServletRequest http) {
+        return planner.plan(github.find(owner, name), http.getRemoteAddr())
+                .map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @GetMapping("/repos/{owner}/{name}")

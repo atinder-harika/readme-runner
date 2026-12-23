@@ -18,7 +18,7 @@ import dev.atinder.readmerunner.sandbox.RunExecutor.RunResult;
 @Profile("worker")
 class ApiClient {
 
-    record Job(UUID id, String repoUrl, String commitSha, int attempt) {
+    record Job(UUID id, String repoUrl, String commitSha, int attempt, List<String> install, String run) {
     }
 
     private final RestClient api;
@@ -52,7 +52,8 @@ class ApiClient {
     void complete(Job job, RunResult result) {
         api.post().uri("/internal/runs/{id}/complete", job.id())
                 .body(Map.of("workerId", workerId, "attempt", job.attempt(), "succeeded", result.succeeded(),
-                        "failureReason", result.succeeded() ? "" : result.failureReason()))
+                        "failureReason", result.succeeded() ? "" : result.failureReason(),
+                        "findings", result.findings()))
                 .retrieve().toBodilessEntity();
     }
 }

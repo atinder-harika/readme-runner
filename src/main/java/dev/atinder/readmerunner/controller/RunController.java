@@ -1,5 +1,6 @@
 package dev.atinder.readmerunner.controller;
 
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +22,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import dev.atinder.readmerunner.entity.Run;
 import dev.atinder.readmerunner.entity.RunStatus;
+import dev.atinder.readmerunner.repository.FindingRepository;
+import dev.atinder.readmerunner.repository.FindingRepository.Finding;
 import dev.atinder.readmerunner.repository.RunRepository;
 import dev.atinder.readmerunner.service.GitHubClient;
 import dev.atinder.readmerunner.service.GitHubClient.Repo;
@@ -39,19 +42,23 @@ public class RunController {
     record StartResponse(UUID id) {
     }
 
-    record RunResponse(UUID id, String repoUrl, RunStatus status, String failureReason) {
+    record RunResponse(UUID id, String repoUrl, RunStatus status, String failureReason,
+            List<Finding> findings) {
     }
 
     private static final int RUNS_PER_DAY = 20;
     private static final long MAX_SIZE_KB = 500_000;
 
     private final RunRepository runs;
+    private final FindingRepository findings;
     private final LogStreamer logs;
     private final GitHubClient github;
     private final VisitorLimit limit;
 
-    public RunController(RunRepository runs, LogStreamer logs, GitHubClient github, VisitorLimit limit) {
+    public RunController(RunRepository runs, FindingRepository findings, LogStreamer logs, GitHubClient github,
+            VisitorLimit limit) {
         this.runs = runs;
+        this.findings = findings;
         this.logs = logs;
         this.github = github;
         this.limit = limit;
@@ -75,7 +82,8 @@ public class RunController {
     @GetMapping("/{id}")
     RunResponse get(@PathVariable UUID id) {
         return runs.findById(id)
-                .map(run -> new RunResponse(run.getId(), run.getRepoUrl(), run.getStatus(), run.getFailureReason()))
+                .map(run -> new RunResponse(run.getId(), run.getRepoUrl(), run.getStatus(), run.getFailureReason(),
+                        findings.of(id)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 

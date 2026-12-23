@@ -18,7 +18,7 @@ import dev.atinder.readmerunner.worker.ApiClient.Job;
 class LogShipperTest {
 
     private final ApiClient api = mock();
-    private final Job job = new Job(UUID.randomUUID(), "https://github.com/a/b", "abc123", 1);
+    private final Job job = new Job(UUID.randomUUID(), "https://github.com/a/b", "abc123", 1, List.of(), null);
     private final LogShipper logs = new LogShipper(api, job);
 
     @Test

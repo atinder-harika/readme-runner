@@ -1,5 +1,6 @@
 package dev.atinder.readmerunner.worker;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -61,13 +62,13 @@ class Worker implements CommandLineRunner {
             timers.scheduleAtFixedRate(() -> heartbeat(job, sandbox), 10, 10, TimeUnit.SECONDS);
             timers.scheduleWithFixedDelay(logs::flush, 500, 500, TimeUnit.MILLISECONDS);
             try {
-                result = executor.execute(sandbox, job.repoUrl(), job.commitSha(), logs);
+                result = executor.execute(sandbox, job.repoUrl(), job.commitSha(), job.install(), job.run(), logs);
             } finally {
                 timers.shutdownNow();
             }
         } catch (RuntimeException e) {
             log.error("Run {} broke on our side", job.id(), e);
-            result = new RunResult("Something went wrong on our side, not in the repo.");
+            result = new RunResult("Something went wrong on our side, not in the repo.", List.of());
         }
         logs.flush();
         try {

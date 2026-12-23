@@ -144,10 +144,24 @@ if (repo) {
     $("#facts").hidden = false;
     if (!facts.language) $("#start-error").textContent = "We support Node, Python and Java for now, so this one will stop early.";
     if (facts.codeFile) loadCode(facts);
+    if (facts.language) loadPlan();
   }).catch((e) => {
     $("#about").textContent = e.message;
     $("#start").disabled = true;
   });
+
+  async function loadPlan() {
+    $("#plan p").textContent = "Reading the README…";
+    $("#plan").hidden = false;
+    const response = await fetch(`/repos/${repo}/plan`).catch(() => null);
+    const plan = response?.status === 200 ? await response.json() : null;
+    if (!plan) { $("#plan").hidden = true; return; }
+    $("#plan p").textContent = plan.summary;
+    if (plan.run) {
+      $("#plan pre").textContent = [...plan.install, plan.run].map((step) => `$ ${step}`).join("\n");
+      $("#plan div").hidden = false;
+    }
+  }
 
   async function loadCode({ name, sha, codeFile }) {
     const path = codeFile.split("/").map(encodeURIComponent).join("/");
@@ -267,10 +281,16 @@ if (repo) {
       attempt = line.attempt;
       enter(line.stage);
       write(line.text);
+      if (line.text.startsWith("The README's steps didn't work.")) commands.splice(1);
       if (line.text.startsWith("$ ") && line.stage !== "scan") commands.push(line.text.slice(2));
       field.pulse(.05);
     });
-    source.addEventListener("done", (e) => { source.close(); clearInterval(timer); finish(JSON.parse(e.data)); });
+    source.addEventListener("done", async (e) => {
+      source.close();
+      clearInterval(timer);
+      const { findings } = await ask(`/runs/${id}`).catch(() => ({ findings: [] }));
+      finish(JSON.parse(e.data), findings);
+    });
     source.onerror = () => {
       if (source.readyState !== EventSource.CLOSED) return;
       clearInterval(timer);
@@ -278,7 +298,7 @@ if (repo) {
     };
   }
 
-  function finish({ status, failureReason }) {
+  function finish({ status, failureReason }, findings = []) {
     const works = status === "SUCCEEDED";
     clock();
     if (stage) cell(stage).className = works ? "ok" : "bad";
@@ -291,6 +311,13 @@ if (repo) {
       const [clone, ...rest] = commands;
       verdict.querySelector("pre").textContent = [clone, `cd ${repo.split("/")[1]}`, ...rest].join("\n");
     }
+    $("#findings").hidden = !findings.length;
+    $("#findings summary").textContent = `The scan found ${findings.length} ${findings.length === 1 ? "thing" : "things"} to know about`;
+    $("#findings ul").replaceChildren(...findings.map((finding) => {
+      const item = document.createElement("li");
+      item.textContent = `${finding.severity.toLowerCase()}: ${finding.description}`;
+      return item;
+    }));
     verdict.hidden = false;
     verdict.focus({ preventScroll: true });
     verdict.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "nearest" });

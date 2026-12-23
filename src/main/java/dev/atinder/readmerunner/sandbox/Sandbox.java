@@ -125,7 +125,8 @@ public class Sandbox implements AutoCloseable {
                 "--volume", name + ":/workspace:nocopy", "--workdir", folder,
                 "--env", "HOME=/workspace/home", "--env", "PORT=3000",
                 // Without a terminal, most tools leave out their colours.
-                "--env", "FORCE_COLOR=1", "--env", "CLICOLOR_FORCE=1"));
+                "--env", "FORCE_COLOR=1", "--env", "CLICOLOR_FORCE=1",
+                "--env", "PYTHONUNBUFFERED=1"));
         // Java ignores HOME and HTTPS_PROXY, so it needs its own settings.
         String java = "-Duser.home=/workspace/home";
         if (network == Network.INSTALL) {

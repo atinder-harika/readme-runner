@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     url: jdbc:postgresql://localhost:5433/readmerunner
     username: readmerunner
@@ -19,7 +21,14 @@ site:
 # A token is optional. It raises GitHub's limit from 60 to 5,000 calls an hour.
 github:
   api-url: https://api.github.com
+  files-url: https://raw.githubusercontent.com
   token: ${GITHUB_TOKEN:}
+
+# Optional. Without a key, runs use our usual commands instead of the README's.
+gemini:
+  url: https://generativelanguage.googleapis.com
+  model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+  key: ${GEMINI_API_KEY:}
 
 # No default on purpose: the app refuses to start without a token.
 worker:

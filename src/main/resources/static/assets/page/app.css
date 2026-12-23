@@ -83,6 +83,9 @@ button:disabled { background: var(--line); color: var(--text); cursor: progress;
 .ready { margin: auto; padding: 2rem 1rem; text-align: center; }
 .ready button { font-size: clamp(1.25rem, 3vw, 2rem); }
 .ready p { margin-top: 1rem; }
+.plan { max-width: 60ch; margin: 1.75rem auto; text-align: left; overflow-wrap: anywhere; }
+.plan h2 { font: 700 1rem/1.4 "Sometype Mono", monospace; margin: 1.25rem 0 .5rem; }
+.plan pre { font: inherit; color: var(--amber); white-space: pre-wrap; }
 .log { flex: 1 1 0; min-height: 24rem; overflow: auto; padding: 1rem; font-size: .875rem; line-height: 1.55; overscroll-behavior: contain; scrollbar-color: var(--line) transparent; }
 .log div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .log .command { color: var(--amber); font-weight: 700; margin-top: .6rem; }
@@ -111,6 +114,9 @@ button:disabled { background: var(--line); color: var(--text); cursor: progress;
 .verdict button { background: var(--tube); color: var(--phosphor); }
 .verdict button:hover { color: var(--amber); }
 .verdict a { color: inherit; font-weight: 700; margin-left: 1rem; }
+.verdict details { margin-top: 1.5rem; max-width: 80ch; }
+.verdict summary { cursor: pointer; font-weight: 700; }
+.verdict ul { padding-left: 1.25rem; margin: .5rem 0; overflow-wrap: anywhere; }
 .verdict .again { margin-top: 1.5rem; }
 .verdict ::selection { background: var(--tube); color: var(--phosphor); }
 @keyframes open { from { clip-path: inset(48% 0 48% 0); } to { clip-path: inset(0); } }
