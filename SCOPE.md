@@ -69,6 +69,12 @@ Lease 30 s, heartbeat every 10 s. Every worker write is conditional on `status =
 ## Sandbox limits
 1 CPU, 1 GB memory, 512 processes, 10 minutes, 5 GB disk. Non-root, read-only root, all capabilities dropped. Network only during clone and install, through an allowlist (GitHub and package registries). None while the project runs. No access to the instance metadata service.
 
+- **Stages:** clone, install and run are separate containers. Only the project folder carries over.
+- **Time:** the 10 minutes cover all three stages.
+- **Language:** the first match wins: Java (`pom.xml`, `gradlew`), Python (`requirements.txt`, `pyproject.toml`), Node (`package.json`). None of these: the run fails with "We support Node, Python and Java for now".
+- **It works when** the app answers over HTTP, or a program that ends by itself exits with 0.
+- **Processes:** gVisor uses about two host processes for each one inside, so 512 allows roughly 250.
+
 ## Scanning and AI
 - OSV-Scanner for vulnerable dependencies, gitleaks for committed secrets. A scan is not a guarantee of safety.
 - Gemini Flash-Lite, model name in configuration. At most 10 steps, allowlisted commands only.
