@@ -1,0 +1,3 @@
+# Only RunEventsTest uses Kafka. Without this, tests would send events to the one on your computer.
+events:
+  enabled: false

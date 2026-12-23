@@ -46,7 +46,7 @@ The reasons behind each choice are in the [build plan](docs/BUILD_PLAN.md#stack-
 You need Java 25, Maven and Docker.
 
 1. Copy `.env.example` to `.env` and set `WORKER_TOKEN` to any long random text.
-2. Start the database and the sandbox host: `docker compose up -d --build --wait`
+2. Start the database, Kafka and the sandbox host: `docker compose up -d --build --wait`
 3. Start the site: `mvn spring-boot:run`
 4. In a second terminal, start the worker: `mvn spring-boot:run -Dspring-boot.run.profiles=worker`
 5. Open http://localhost:8080
@@ -58,7 +58,7 @@ The worker downloads its container images the first time it starts, so give it a
 Planned for the first version:
 
 - Public GitHub repos only
-- Single-service Node, Python and Java projects
+- Node, Python and Java projects, with at most 3 parts such as a backend and a frontend
 - No desktop apps, GPU workloads or projects that need paid API keys
 - Won't be open to the public until the sandbox has been tested
 

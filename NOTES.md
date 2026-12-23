@@ -42,3 +42,9 @@ One entry per feature: why it exists, how it works, and what it costs.
 - **Why:** a starting worker deletes what a crashed one left behind. A second worker on the same Docker host deleted the first one's sandboxes too.
 - **How:** everything a worker creates carries its `SANDBOX_LABEL`, and it only cleans up its own.
 - **Trade-off:** each extra worker on a host must be given its own label.
+
+## Run events in Kafka
+- **Why:** `runs` only knows a run's latest status. The history keeps every step, such as an attempt whose worker died. Other programs can read the same events without touching our tables.
+- **How:** a database trigger writes each status change to `outbox` in the same transaction. Every second one server sends the outbox to the topic `run-events` and deletes what Kafka confirmed. A listener stores the events in `run_history` and skips ids it already has. The run id is the message key, so a run's events stay in order.
+- **When things break:** if Kafka is down, runs carry on and events wait in the outbox. If the history can't be stored, the listener retries until it can. A message that can't be read moves to `run-events-unreadable`.
+- **Trade-off:** for one reader, writing the history straight from the trigger would be simpler. Kafka pays off with a second reader. It has one server and one copy of each message, and the trigger is easy to miss when reading only the Java code.

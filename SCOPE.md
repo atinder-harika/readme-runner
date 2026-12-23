@@ -24,7 +24,7 @@ Looks like a terminal window: a banner with the logo when logs start, then color
 | Java 25, Spring Boot 4 | Newest long-term Java release | Java 21: more widely deployed today |
 | Hosted on AWS (EC2 + RDS, us-east-2) | Testable from a browser, real cloud operations | Local install: needs Docker and gVisor on the user's PC |
 | One web page | No install for a non-technical user | CLI, frontend framework |
-| PostgreSQL as the queue | One system, `SKIP LOCKED`, leases and a retry count are simple here | Kafka for jobs: no per-job lease, and a slow job blocks its partition. Kafka carries run events on Tuesday |
+| PostgreSQL as the queue | One system, `SKIP LOCKED`, leases and a retry count are simple here | Kafka for jobs: no per-job lease, and a slow job blocks its partition. Kafka carries run events |
 | Docker with gVisor | Hostile code needs more than plain Docker | Firecracker: needs KVM |
 | Server-sent events | Logs flow one way, and the browser reconnects by itself | WebSockets: later, when users can type into a sandbox |
 | One Spring Boot codebase, API and worker as two profiles | One build, two deployables | Two repos |

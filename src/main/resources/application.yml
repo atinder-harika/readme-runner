@@ -5,6 +5,26 @@ spring:
     url: jdbc:postgresql://localhost:5433/readmerunner
     username: readmerunner
     password: readmerunner
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    # Short waits, so a stopped Kafka is noticed quickly. Events wait in the outbox meanwhile.
+    admin:
+      operation-timeout: 5s
+    producer:
+      properties:
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      # A new reader starts with the oldest event, not only with new ones.
+      auto-offset-reset: earliest
+    properties:
+      reconnect.backoff.max.ms: 10000
+  task:
+    scheduling:
+      pool:
+        # With one thread, a slow Kafka would also delay the reaper.
+        size: 4
   jpa:
     # Otherwise every open log stream would keep a database connection.
     open-in-view: false
@@ -14,6 +34,10 @@ spring:
       enabled: true
     hibernate:
       ddl-auto: validate
+
+# Sends run events to Kafka and stores the history. When off, events wait in the outbox.
+events:
+  enabled: ${EVENTS_ENABLED:true}
 
 site:
   url: ${SITE_URL:http://localhost:8080}

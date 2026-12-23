@@ -10,6 +10,12 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
 
+  # Open to this computer only, because it has no login.
+  kafka:
+    image: apache/kafka:4.2.0
+    ports:
+      - "127.0.0.1:9092:9092"
+
   # Runs strangers' code locally. Privileged because it runs its own Docker; no ports are open.
   sandbox-host:
     build: infra/sandbox-host
