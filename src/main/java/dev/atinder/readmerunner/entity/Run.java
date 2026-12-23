@@ -1,4 +1,4 @@
-package dev.atinder.readmerunner;
+package dev.atinder.readmerunner.entity;
 
 import java.time.Instant;
 import java.util.UUID;

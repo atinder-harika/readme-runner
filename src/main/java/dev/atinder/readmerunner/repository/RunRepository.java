@@ -1,4 +1,4 @@
-package dev.atinder.readmerunner;
+package dev.atinder.readmerunner.repository;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
+
+import dev.atinder.readmerunner.entity.Run;
 
 // Every time comes from the database clock (now()), so workers with wrong clocks can't break a lease.
 public interface RunRepository extends JpaRepository<Run, UUID> {

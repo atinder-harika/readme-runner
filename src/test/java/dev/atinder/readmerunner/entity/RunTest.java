@@ -1,4 +1,4 @@
-package dev.atinder.readmerunner;
+package dev.atinder.readmerunner.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -1,4 +1,4 @@
-package dev.atinder.readmerunner;
+package dev.atinder.readmerunner.config;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

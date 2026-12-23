@@ -29,6 +29,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import dev.atinder.readmerunner.entity.Run;
+import dev.atinder.readmerunner.repository.RunRepository;
+import dev.atinder.readmerunner.service.Reaper;
+
 @SpringBootTest(properties = "worker.token=test-token")
 @AutoConfigureMockMvc
 @Testcontainers

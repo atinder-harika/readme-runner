@@ -1,7 +1,9 @@
-package dev.atinder.readmerunner;
+package dev.atinder.readmerunner.service;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import dev.atinder.readmerunner.repository.RunRepository;
 
 /** Frees runs whose worker stopped renewing its lease. */
 @Component
