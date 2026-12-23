@@ -15,7 +15,8 @@ mount -o loop,pquota "$image" /var/lib/docker
 
 rm -f /var/run/docker.pid /var/run/docker/containerd/containerd.pid
 # "dind" is Docker's own wrapper. It makes CPU, memory and process limits work inside a container.
-dind dockerd --host unix:///var/run/docker.sock &
+# Without the limit, Kubernetes allows a billion open files, and squid reserves memory for each of them.
+dind dockerd --host unix:///var/run/docker.sock --default-ulimit nofile=65536:65536 &
 until docker info >/dev/null 2>&1; do sleep 1; done
 setup-network.sh
 touch /ready

@@ -1,0 +1,62 @@
+# For more workers: kubectl -n readme-runner scale deployment worker --replicas=2
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: worker}
+  template:
+    metadata:
+      labels: {app: worker}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      initContainers:
+        # An init container that keeps running is a sidecar: it starts before the worker and stops after it.
+        - name: sandbox-host
+          image: readme-runner-sandbox-host:local
+          restartPolicy: Always
+          # Needed to run its own Docker. Strangers' code never runs here directly, only inside gVisor.
+          securityContext: {privileged: true}
+          startupProbe:
+            exec: {command: [test, -e, /ready]}
+            periodSeconds: 2
+            failureThreshold: 60
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            # A run can use 3.5 GB: three parts and a database.
+            limits: {memory: 5Gi}
+          volumeMounts:
+            - {name: docker, mountPath: /run}
+            - {name: data, mountPath: /data}
+      containers:
+        # No liveness probe: it has no web server, and Kubernetes restarts it when it stops.
+        - name: worker
+          image: readme-runner-worker:local
+          env:
+            - name: WORKER_TOKEN
+              valueFrom: {secretKeyRef: {name: app-keys, key: WORKER_TOKEN}}
+            - {name: API_URL, value: "http://site:8080"}
+            - {name: DOCKER_HOST, value: "unix:///sandbox/docker.sock"}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            # The docker group in the sandbox host, which owns the socket.
+            runAsGroup: 2375
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: docker, mountPath: /sandbox}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: docker, emptyDir: {}}
+        # shortcut: lost with the pod, so a new worker downloads its images again. Use a volume per worker if that hurts.
+        - {name: data, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
