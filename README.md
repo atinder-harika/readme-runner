@@ -2,7 +2,7 @@
 
 Paste a public GitHub repo and watch it download, install and run in a sandbox, live. At the end you get a plain answer: it runs, or the step that failed and why.
 
-> **Status:** works locally and in CI. The AWS setup is ready, but the site isn't up all the time, because servers cost money even when nobody visits.
+> **Status:** works locally, in CI and on AWS. The live site is only up for demos, because servers cost money even when nobody visits.
 
 Demo video: coming soon.
 

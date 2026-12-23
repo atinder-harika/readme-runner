@@ -41,13 +41,17 @@ aws ssm put-parameter --region us-east-2 --overwrite --type SecureString --name 
 infra\terraform\live.ps1 up
 ```
 
-Read what Terraform wants to create and type `yes`. Then point the domain at the address it prints, which is new every time.
+1. Read what Terraform wants to create and type `yes`. The database takes about 8 minutes.
+2. In Cloudflare, set the `A` record `githubcheck` to the address it prints, which is new every time. Choose "DNS only", because the server gets its own HTTPS certificate.
+3. Wait for HTTPS, usually 5 to 10 minutes, then open https://githubcheck.atinder.dev and start a run to test the worker.
+
+When you're done, take it down:
 
 ```powershell
 infra\terraform\live.ps1 down
 ```
 
-This deletes the servers and the database, with all runs in it. The free parts and the keys stay, so the next `up` needs no setup.
+This deletes the servers and the database, with all runs in it. The free parts and the keys stay, so the next `up` needs no setup. Delete the `A` record too, because AWS can give the address to someone else.
 
 To see the site without opening it to the public, use `terraform apply -var run_servers=true` and AWS Session Manager.
 
